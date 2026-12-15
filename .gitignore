@@ -1,0 +1,34 @@
+# dependencies
+node_modules/
+.pnpm-store/
+
+# builds
+dist/
+build/
+.output/
+.turbo/
+.vite/
+coverage/
+*.tsbuildinfo
+
+# env
+.env
+.env.*
+!.env.example
+
+# logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# tests
+playwright-report/
+test-results/
+
+# editors / os
+.DS_Store
+Thumbs.db
+.idea/
+
+# local infra data
+infra/data/

@@ -1,0 +1,17 @@
+{
+  "name": "@learnloop/sandbox-runner",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Isolated student-code execution service — holds no database credentials and runs on its own host",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "dev": "tsx watch src/index.ts",
+    "start": "node dist/index.js",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "tsx": "^4.23.16",
+    "typescript": "5.9.3"
+  }
+}

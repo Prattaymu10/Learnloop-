@@ -1,0 +1,192 @@
+name: learnloop
+
+# Local development stack for LearnLoop.
+#
+# Core services start by default:
+#   docker compose -f infra/docker-compose.yml up -d
+#
+# Optional profiles (enable as the matching phase needs them):
+#   --profile docs           gotenberg     (Phase 4/8: DOCX/PPTX + report-card PDFs)
+#   --profile scan           clamav        (Phase 2: upload quarantine scanning)
+#   --profile ai             ollama, whisper (Phase 3/5: captions, embeddings, tutor)
+#   --profile rtc            livekit       (Phase 6: live classes)
+#   --profile observability  jaeger, prometheus (Phase 9 / debugging)
+#
+# Example: docker compose -f infra/docker-compose.yml --profile docs --profile ai up -d
+
+services:
+  # ---------------------------------------------------------------------------
+  # Core
+  # ---------------------------------------------------------------------------
+  postgres:
+    image: pgvector/pgvector:pg17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-learnloop}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-learnloop}
+      POSTGRES_DB: ${POSTGRES_DB:-learnloop}
+    ports:
+      - '${POSTGRES_PORT:-5432}:5432'
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}']
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ['redis-server', '--appendonly', 'yes']
+    ports:
+      - '${REDIS_PORT:-6379}:6379'
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  minio:
+    image: minio/minio:latest
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY:-learnloop}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_KEY:-learnloop-secret}
+    ports:
+      - '${MINIO_PORT:-9000}:9000'
+      - '${MINIO_CONSOLE_PORT:-9001}:9001'
+    volumes:
+      - minio-data:/data
+    healthcheck:
+      test: ['CMD', 'curl', '-f', 'http://localhost:9000/minio/health/live']
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  minio-init:
+    image: minio/mc:latest
+    depends_on:
+      minio:
+        condition: service_healthy
+    environment:
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-learnloop}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-learnloop-secret}
+      S3_BUCKET: ${S3_BUCKET:-learnloop}
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        mc alias set local http://minio:9000 "$$S3_ACCESS_KEY" "$$S3_SECRET_KEY" &&
+        mc mb --ignore-existing "local/$$S3_BUCKET" &&
+        echo "MinIO bucket $$S3_BUCKET is ready"
+    restart: 'no'
+
+  mailpit:
+    image: axllent/mailpit:latest
+    restart: unless-stopped
+    ports:
+      - '${MAIL_PORT:-1025}:1025'
+      - '${MAILPIT_UI_PORT:-8025}:8025'
+
+  # ---------------------------------------------------------------------------
+  # Profile: docs — document conversion and PDF generation
+  # ---------------------------------------------------------------------------
+  gotenberg:
+    image: gotenberg/gotenberg:8
+    profiles: ['docs']
+    restart: unless-stopped
+    ports:
+      - '${GOTENBERG_PORT:-3010}:3000'
+
+  # ---------------------------------------------------------------------------
+  # Profile: scan — antivirus for the upload quarantine (FR-2.5)
+  # ---------------------------------------------------------------------------
+  clamav:
+    image: clamav/clamav:stable
+    profiles: ['scan']
+    restart: unless-stopped
+    ports:
+      - '${CLAMAV_PORT:-3310}:3310'
+    volumes:
+      - clamav-db:/var/lib/clamav
+    healthcheck:
+      test: ['CMD', 'clamdcheck.sh']
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 120s
+
+  # ---------------------------------------------------------------------------
+  # Profile: ai — local LLM + embeddings (Ollama) and transcription (Whisper)
+  # ---------------------------------------------------------------------------
+  ollama:
+    image: ollama/ollama:latest
+    profiles: ['ai']
+    restart: unless-stopped
+    ports:
+      - '${OLLAMA_PORT:-11434}:11434'
+    volumes:
+      - ollama-data:/root/.ollama
+
+  # Transcription service used by the worker in Phase 3 (FR-3 pipeline).
+  # This community image is a convenient local stand-in; Phase 3 pins a small
+  # in-repo image around faster-whisper so ASR_MODEL/ASR_ENGINE are fixed.
+  whisper:
+    image: onerahmet/openai-whisper-asr-webservice:latest
+    profiles: ['ai']
+    restart: unless-stopped
+    environment:
+      ASR_ENGINE: faster_whisper
+      ASR_MODEL: base
+    ports:
+      - '${WHISPER_PORT:-9010}:9000'
+
+  # ---------------------------------------------------------------------------
+  # Profile: rtc — LiveKit SFU for live classes (Phase 6)
+  # ---------------------------------------------------------------------------
+  livekit:
+    image: livekit/livekit-server:latest
+    profiles: ['rtc']
+    restart: unless-stopped
+    command: --dev --bind 0.0.0.0
+    ports:
+      - '7880:7880'
+      - '7881:7881'
+      - '7882:7882/udp'
+
+  # ---------------------------------------------------------------------------
+  # Profile: observability — tracing + metrics (Phase 9 dashboards)
+  # ---------------------------------------------------------------------------
+  jaeger:
+    image: jaegertracing/all-in-one:latest
+    profiles: ['observability']
+    restart: unless-stopped
+    environment:
+      COLLECTOR_OTLP_ENABLED: 'true'
+    ports:
+      - '${JAEGER_UI_PORT:-16686}:16686'
+      - '4317:4317'
+      - '4318:4318'
+
+  prometheus:
+    image: prom/prometheus:latest
+    profiles: ['observability']
+    restart: unless-stopped
+    ports:
+      - '${PROMETHEUS_PORT:-9090}:9090'
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    extra_hosts:
+      - 'host.docker.internal:host-gateway'
+
+volumes:
+  postgres-data:
+  redis-data:
+  minio-data:
+  clamav-db:
+  ollama-data:

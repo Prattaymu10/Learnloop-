@@ -1,0 +1,33 @@
+{
+  "name": "learnloop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "LearnLoop — learning & assessment platform for coaching centers and schools",
+  "packageManager": "pnpm@12.29.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "turbo run dev",
+    "dev:api": "pnpm --filter @learnloop/server dev",
+    "dev:worker": "pnpm --filter @learnloop/server dev:worker",
+    "dev:scheduler": "pnpm --filter @learnloop/server dev:scheduler",
+    "dev:web": "pnpm --filter @learnloop/web dev",
+    "dev:sandbox": "pnpm --filter @learnloop/sandbox-runner dev",
+    "build": "turbo run build",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "db:generate": "pnpm --filter @learnloop/db db:generate",
+    "db:migrate": "pnpm --filter @learnloop/db db:migrate",
+    "db:seed": "pnpm --filter @learnloop/db db:seed",
+    "db:studio": "pnpm --filter @learnloop/db db:studio",
+    "infra:up": "docker compose -f infra/docker-compose.yml up -d",
+    "infra:down": "docker compose -f infra/docker-compose.yml down",
+    "infra:logs": "docker compose -f infra/docker-compose.yml logs -f --tail=100"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "turbo": "^2.11.14",
+    "typescript": "5.9.3"
+  }
+}
