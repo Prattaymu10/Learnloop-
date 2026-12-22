@@ -133,7 +133,13 @@ async function main(): Promise<void> {
     createdPhones.push(phone);
 
     const signup = await call('POST', '/auth/signup', {
-      body: { fullName: 'Verify Student', email: email.toUpperCase(), password, phone },
+      body: {
+        fullName: 'Verify Student',
+        email: email.toUpperCase(),
+        password,
+        phone,
+        dateOfBirth: '1990-01-01',
+      },
     });
     check('signup returns 201 with an access token and user', signup.status === 201 && Boolean(signup.body?.accessToken) && signup.body?.user?.email === email && signup.body?.user?.fullName === 'Verify Student', signup.body);
     check('signup sets an httpOnly SameSite=Strict refresh cookie scoped to /api/v1/auth', signup.setCookies.some((c) => /^learnloop_refresh=/.test(c) && /HttpOnly/i.test(c) && /SameSite=Strict/i.test(c) && /Path=\/api\/v1\/auth/i.test(c)), signup.setCookies);
@@ -161,7 +167,7 @@ async function main(): Promise<void> {
 
     // --- 3. Login, refresh rotation, origin check, reuse detection ---------------
     const duplicateSignup = await call('POST', '/auth/signup', {
-      body: { fullName: 'Duplicate', email, password },
+      body: { fullName: 'Duplicate', email, password, dateOfBirth: '1990-01-01' },
     });
     check('duplicate email signup returns 409', duplicateSignup.status === 409, duplicateSignup.body);
 
@@ -213,7 +219,12 @@ async function main(): Promise<void> {
       check('requesting a new OTP invalidates the previous code', staleCode.status === 400, staleCode.body);
     }
     const phoneSignup = await call('POST', '/auth/otp/verify', {
-      body: { phone: otpPhone, code: code2, fullName: 'Verify Phone User' },
+      body: {
+        phone: otpPhone,
+        code: code2,
+        fullName: 'Verify Phone User',
+        dateOfBirth: '1990-01-01',
+      },
     });
     check('OTP verify with fullName creates a phone-only account and session', phoneSignup.status === 200 && Boolean(phoneSignup.body?.accessToken) && phoneSignup.body?.user?.phone === otpPhone && phoneSignup.body?.user?.email === null && phoneSignup.body?.user?.fullName === 'Verify Phone User', phoneSignup.body);
     createdUserIds.push(phoneSignup.body.user.id);
@@ -241,7 +252,12 @@ async function main(): Promise<void> {
 
     const freshLockRequest = await call('POST', '/auth/otp/request', { body: { phone: lockPhone } });
     const unlocked = await call('POST', '/auth/otp/verify', {
-      body: { phone: lockPhone, code: String(freshLockRequest.body.devCode), fullName: 'Locked User' },
+      body: {
+        phone: lockPhone,
+        code: String(freshLockRequest.body.devCode),
+        fullName: 'Locked User',
+        dateOfBirth: '1990-01-01',
+      },
     });
     check('requesting a fresh OTP unlocks a new code for the phone', unlocked.status === 200 && Boolean(unlocked.body?.accessToken), unlocked.body);
     createdUserIds.push(unlocked.body.user.id);

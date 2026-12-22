@@ -108,7 +108,7 @@ added later when the matching module needs them.
 > The local MinIO service uses `elestio/minio` because upstream `minio/minio` / `minio/mc`
 > images are no longer on Docker Hub — see `docs/adr/0002-minio-image.md`.
 
-## Current status — Phase 0 complete; Phase 1 Steps 1–4 (RLS baseline, auth core, institutions & onboarding, permissions & ABAC) complete
+## Current status — Phase 0 complete; Phase 1 Steps 1–5 (RLS baseline, auth core, institutions & onboarding, permissions & ABAC, operator access & privacy) complete
 
 - [x] pnpm + Turborepo monorepo with `apps/*` and `packages/*`
 - [x] `infra/docker-compose.yml` — core services + optional profiles (docs, scan, ai, rtc, observability)
@@ -124,6 +124,7 @@ added later when the matching module needs them.
 - [x] Phase 1 Step 2 — Auth core: email+password signup (Argon2id), phone OTP signup/login (HMAC-hashed, 5-min expiry, 5 attempts, Redis rate limits), 15-min JWT access tokens, rotating opaque refresh tokens (SHA-256 stored, httpOnly SameSite=Strict cookie, family reuse detection), TOTP 2FA (AES-256-GCM secret, login challenge flow), Google OIDC (PKCE + JWKS, 503 until configured), RFC 9457 problem+json errors — see `docs/adr/0004-auth-core.md`
 - [x] Phase 1 Step 3 — Institutions & onboarding: institution bootstrap with default branch and seeded system roles/permissions, branches, institution switching (`inst`/`role`/`scopes` claims, active institution persisted on the refresh token), mandatory admin 2FA enforcement + Google staff/student restriction, guardian linking via per-student HMAC link codes or SMS invites with many-to-many guardian↔child links and parent child switcher, bulk CSV/XLSX student onboarding as a BullMQ `io` job (idempotent re-upload, downloadable per-row error report) — see `docs/adr/0005-institutions-onboarding.md`
 - [x] Phase 1 Step 4 — Permissions & ABAC: `@RequirePermission` + global `PermissionsGuard` (replacing `@InstitutionRoles`), two-level Redis permission cache with pub/sub invalidation and DB fallback, `PolicyService.can(user, action, resource, now)` over section/TA assignment, enrollment, guardian links, branch scope and time rules (published grades, exam window, tutor lock), reusable `visibleSectionsWhere`/`visibleGradesWhere` SQL fragments, minimal `exams`/`grades` schema + RLS (migration `0008`) — see `docs/adr/0006-permissions-abac.md`
+- [x] Phase 1 Step 5 — Operator access, limits & privacy: audited super-admin impersonation (`impersonation_sessions`, append-only `audit_logs` with both identities, 30-minute bearer token with `impersonator.sub` + `isid`, server-side session validation for immediate revocation, `POST /operator/impersonate` + `/end`, persistent web `ImpersonationBanner` with countdown and exit), centralized Redis `RATE_LIMITS` policies (`RateLimitService.assertPolicy`, `@RateLimit` + `RateLimitGuard`) covering OTP/login/2FA/impersonation plus 30 tutor messages/hour and 60 chat messages/min for later modules, `date_of_birth` + guardian consent enforcement for under-18 accounts (`PATCH /auth/me` profile completion), and AI payload pseudonymization (`PII_PSEUDONYM_SECRET`, `pseudonymizeAiPayload`, `AiPrivacyService`) — see `docs/adr/0007-operator-privacy.md`
 
 Runtime connects as `learnloop_app` via `DATABASE_URL`; migrations/seeds use `DATABASE_ADMIN_URL`.
 Copy `.env.example` to `.env` before running anything. `pnpm db:migrate` provisions the
@@ -137,6 +138,7 @@ pnpm db:verify-rls                       # 22 RLS checks
 pnpm build; pnpm auth:verify             # 41 auth flow checks
 pnpm build; pnpm institutions:verify     # 89 institutions/guardian/onboarding checks (starts the real worker in-process)
 pnpm build; pnpm permissions:verify      # 57 permission guard / cache / ABAC / visibility checks
+pnpm build; pnpm privacy:verify          # 54 operator impersonation / audit / rate-limit / consent / AI privacy / RLS checks
 ```
 
 Endpoints added in Step 3 (all under `/api/v1`, RFC 9457 errors, Swagger at
@@ -150,8 +152,21 @@ http://localhost:4000/docs):
 - `onboarding/students` (`POST` multipart `file` `.csv`/`.xlsx`), `onboarding/jobs/:jobId` (`GET`),
   `onboarding/jobs/:jobId/report` (`GET` error CSV).
 
+Operator & privacy (Step 5, all under `/api/v1`):
+
+- `PATCH auth/me` — update `fullName`, `dateOfBirth` and `guardianConsent` (required for
+  under-18 accounts; completes Google-created profiles).
+- `POST operator/impersonate` — platform super admin starts a 30-minute audited session
+  (`{ userId, institutionId, reason }` → target-scoped bearer token + banner metadata).
+- `POST operator/impersonate/end` — exit an impersonation session (with the impersonation
+  token, or admin token + `sessionId`/`institutionId`).
+- `GET auth/me` now includes `impersonation` banner data and `dateOfBirth` / `isMinor` /
+  `guardianConsentRequired` on `user`.
+- Under-18 signup/OTP require `dateOfBirth` (plus `guardianConsent: true`) and unconsented
+  minors are rejected with `guardian_consent_required`.
+
 Bulk onboarding jobs are processed by the worker process (`pnpm dev:worker`, BullMQ queue `io`);
 run it alongside the API when exercising onboarding outside the verification script.
 
-**Next:** Phase 1 Step 5 — Operator access, limits & privacy (super-admin impersonation with audit, Redis rate limits, minors' privacy/guardian consent, pseudonymized AI payloads).
+**Next:** Phase 1 Step 6 — Web UI (login/signup, OTP flow, 2FA enrollment, institution switcher, role-aware navigation shell, impersonation launch flow).
 Step-by-step detail lives in [`docs/ROADMAP.md`](docs/ROADMAP.md).

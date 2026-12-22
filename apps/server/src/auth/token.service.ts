@@ -7,18 +7,22 @@ import { CryptoService } from './crypto.service';
 
 export const ACCESS_TOKEN_TTL_SECONDS = 15 * 60;
 export const TWO_FACTOR_CHALLENGE_TTL_SECONDS = 5 * 60;
+/** FR-1.11: impersonation tokens are hard-capped at 30 minutes. */
+export const IMPERSONATION_TTL_SECONDS = 30 * 60;
 
 const ISSUER = 'learnloop';
 const ACCESS_AUDIENCE = 'learnloop-api';
 const TWO_FACTOR_AUDIENCE = 'learnloop-2fa';
 
-/** Claims carried by a 15-minute access JWT (FR-1.2, FR-1.4, FR-1.11). */
+/** Claims carried by an access JWT (FR-1.2, FR-1.4, FR-1.11). */
 export interface TokenClaims {
   sub: string;
   inst?: string;
   role?: string;
   scopes: Record<string, string>;
   impersonator?: { sub: string };
+  /** Server-side impersonation session id bound to an impersonation token. */
+  impersonationSessionId?: string;
 }
 
 export interface AccessTokenInput {
@@ -27,6 +31,9 @@ export interface AccessTokenInput {
   role?: string;
   scopes?: Record<string, string>;
   impersonator?: { sub: string };
+  impersonationSessionId?: string;
+  /** Override token lifetime (impersonation uses the 30-minute cap). */
+  expiresInSeconds?: number;
 }
 
 @Injectable()
@@ -49,10 +56,12 @@ export class TokenService {
     if (input.institutionId) payload.inst = input.institutionId;
     if (input.role) payload.role = input.role;
     if (input.impersonator) payload.impersonator = input.impersonator;
+    if (input.impersonationSessionId) payload.isid = input.impersonationSessionId;
 
+    const expiresIn = input.expiresInSeconds ?? ACCESS_TOKEN_TTL_SECONDS;
     return jwt.sign(payload, this.accessSecret, {
       algorithm: 'HS256',
-      expiresIn: ACCESS_TOKEN_TTL_SECONDS,
+      expiresIn,
       issuer: ISSUER,
       audience: ACCESS_AUDIENCE,
     });
@@ -80,6 +89,9 @@ export class TokenService {
         scopes,
         ...(impersonatorRaw && typeof impersonatorRaw.sub === 'string'
           ? { impersonator: { sub: impersonatorRaw.sub } }
+          : {}),
+        ...(typeof decoded.isid === 'string'
+          ? { impersonationSessionId: decoded.isid }
           : {}),
       };
     } catch {

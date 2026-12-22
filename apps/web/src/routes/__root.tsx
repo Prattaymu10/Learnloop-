@@ -1,5 +1,6 @@
 import { HeadContent, Scripts, createRootRoute } from '@tanstack/react-router'
 
+import { ImpersonationBanner } from '../components/impersonation-banner'
 import appCss from '../styles.css?url'
 
 export const Route = createRootRoute({
@@ -38,6 +39,7 @@ function RootDocument({ children }: { children: React.ReactNode }) {
         <HeadContent />
       </head>
       <body>
+        <ImpersonationBanner />
         {children}
 
         <Scripts />

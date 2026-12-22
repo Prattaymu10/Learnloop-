@@ -100,10 +100,34 @@ permission + ABAC checks backed by Postgres RLS.
      (endpoint × role matrix, cache/invalidation via direct + pub/sub, PolicyService rules
      with DB fixtures, SQL visibility fragments under RLS, RLS fail-closed on new tables).
      Migrations `0000`–`0008`.
-5. **Operator access, limits, privacy (FR-1.11–1.13)**
-   - Super-admin impersonation with UI banner, 30-minute expiry, both identities audited.
-   - Redis rate limits (e.g. 5 OTP sends/hour, 30 tutor messages/hour, 60 chat messages/min).
-   - Store `date_of_birth`, require `guardian_consent_at` for under-18s, pseudonymize AI payloads.
+5. **Operator access, limits, privacy (FR-1.11–1.13)** — DONE (2026-12-23, ADR-0007)
+   - [x] Super-admin impersonation (`impersonation_sessions`, `audit_logs` append-only with
+     RLS + UPDATE/DELETE revoked), `POST /operator/impersonate` and
+     `POST /operator/impersonate/end`, 30-minute JWT with `impersonator.sub` + `isid` and
+     no refresh token, server-side session validation in both auth guards for immediate
+     revocation on end/expiry/admin demotion, both identities audited on start/end,
+     non-admin/nested/platform-admin-target/unconsented-minor rejections, `GET /auth/me`
+     banner payload, and a persistent web `ImpersonationBanner` with countdown + exit.
+   - [x] Central `RATE_LIMITS` policy catalogue (`RateLimitService.assertPolicy`,
+     `consumePolicy`, `@RateLimit` + `RateLimitGuard`): auth limits unchanged (5 OTP
+     sends/hour per phone, 20/IP/hour, login/2FA/verify limits) plus 10 impersonation
+     starts/5 min per admin, 30 tutor messages/hour per user and 60 chat messages/min per
+     user declared for Phases 5/6 controllers.
+   - [x] `date_of_birth` required for email/OTP signup, `guardianConsent: true` required for
+     under-18s (422 `guardian_consent_required`, consent timestamp stored), login/OTP/2FA/
+     refresh/switch/impersonation blocked for unconsented minors (403), `PATCH /auth/me`
+     profile completion for Google/legacy accounts, `auth_find_user_by_*` return DOB +
+     consent, UTC age boundary tests.
+   - [x] AI payload pseudonymization: `PII_PSEUDONYM_SECRET` env + production placeholder
+     guard, pure `pseudonymizeAiPayload`/`buildPseudonym` (HMAC-SHA256 stable institution-
+     scoped `usr_*` pseudonyms, recursive PII key redaction, identity pseudonymization,
+     free-text scrubbing) and injectable `AiPrivacyService` (`forUser`/`pseudonymize`).
+   - Verified: 104 unit tests (95 server in 15 files + 9 db visibility tests);
+     `pnpm db:verify-rls` → 22 checks; `pnpm auth:verify` → 41 checks;
+     `pnpm institutions:verify` → 89 checks; `pnpm permissions:verify` → 57 checks;
+     `pnpm privacy:verify` → 54 checks (impersonation matrix, audit append-only, session
+     revocation, rate limit, DOB/consent flows, AI pseudonymization, RLS fail-closed).
+     Migrations `0000`–`0009`.
 6. **Web**
    - Login/signup, OTP flow, 2FA enrollment, institution switcher, role-aware navigation shell.
 7. **Tests / acceptance**

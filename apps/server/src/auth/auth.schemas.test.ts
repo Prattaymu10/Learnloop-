@@ -17,17 +17,55 @@ describe('auth schemas', () => {
       fullName: '  Ayesha Rahman  ',
       email: '  AYESHA@Example.COM ',
       password: 'correct horse battery',
+      dateOfBirth: '1990-01-01',
     });
     expect(parsed.email).toBe('ayesha@example.com');
     expect(parsed.fullName).toBe('Ayesha Rahman');
+    expect(parsed.dateOfBirth).toBe('1990-01-01');
+  });
+
+  it('requires a plausible date of birth (FR-1.13)', () => {
+    expect(() =>
+      signupSchema.parse({
+        fullName: 'A',
+        email: 'a@b.co',
+        password: 'password1',
+      }),
+    ).toThrow();
+    expect(() =>
+      signupSchema.parse({
+        fullName: 'A',
+        email: 'a@b.co',
+        password: 'password1',
+        dateOfBirth: '2999-01-01',
+      }),
+    ).toThrow(/dateOfBirth/);
+    expect(() =>
+      signupSchema.parse({
+        fullName: 'A',
+        email: 'a@b.co',
+        password: 'password1',
+        dateOfBirth: '2001-02-30',
+      }),
+    ).toThrow(/dateOfBirth/);
   });
 
   it('enforces the password policy', () => {
     expect(() =>
-      signupSchema.parse({ fullName: 'A', email: 'a@b.co', password: 'short' }),
+      signupSchema.parse({
+        fullName: 'A',
+        email: 'a@b.co',
+        password: 'short',
+        dateOfBirth: '1990-01-01',
+      }),
     ).toThrow(/at least 8/);
     expect(() =>
-      signupSchema.parse({ fullName: 'A', email: 'a@b.co', password: 'x'.repeat(129) }),
+      signupSchema.parse({
+        fullName: 'A',
+        email: 'a@b.co',
+        password: 'x'.repeat(129),
+        dateOfBirth: '1990-01-01',
+      }),
     ).toThrow(/at most 128/);
   });
 

@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { APP_FILTER } from '@nestjs/core';
+import { AuditModule } from './audit/audit.module';
 import { AuthModule } from './auth/auth.module';
 import { AppContextModule } from './common/context/context.module';
 import { ProblemDetailsFilter } from './common/problem-details.filter';
@@ -9,7 +10,9 @@ import { GuardiansModule } from './guardians/guardians.module';
 import { HealthModule } from './health/health.module';
 import { InstitutionsModule } from './institutions/institutions.module';
 import { OnboardingModule } from './onboarding/onboarding.module';
+import { OperatorModule } from './operator/operator.module';
 import { PermissionsModule } from './permissions/permissions.module';
+import { PrivacyModule } from './privacy/privacy.module';
 import { RedisModule } from './redis/redis.module';
 
 /**
@@ -24,12 +27,15 @@ import { RedisModule } from './redis/redis.module';
     AppContextModule,
     DatabaseModule,
     RedisModule,
+    AuditModule,
     HealthModule,
     PermissionsModule,
     AuthModule,
+    PrivacyModule,
     InstitutionsModule,
     GuardiansModule,
     OnboardingModule,
+    OperatorModule,
   ],
   providers: [{ provide: APP_FILTER, useClass: ProblemDetailsFilter }],
 })

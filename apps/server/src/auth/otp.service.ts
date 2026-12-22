@@ -4,14 +4,15 @@ import { ConfigService } from '@nestjs/config';
 import type { OtpPurpose } from '@learnloop/db';
 import { sql } from 'drizzle-orm';
 import { DatabaseService } from '../database/database.service';
+import { RATE_LIMITS } from '../redis/rate-limit.policies';
 import { RateLimitService } from '../redis/rate-limit.service';
 import type { Env } from '../config/env';
 import { CryptoService } from './crypto.service';
 
 export const OTP_TTL_SECONDS = 5 * 60;
 export const OTP_MAX_ATTEMPTS = 5;
-export const OTP_SENDS_PER_PHONE_PER_HOUR = 5;
-export const OTP_SENDS_PER_IP_PER_HOUR = 20;
+export const OTP_SENDS_PER_PHONE_PER_HOUR = RATE_LIMITS.otpSendPerPhone.limit;
+export const OTP_SENDS_PER_IP_PER_HOUR = RATE_LIMITS.otpSendPerIp.limit;
 
 export interface OtpRequestResult {
   expiresInSeconds: number;
@@ -39,12 +40,8 @@ export class OtpService {
     ip: string | undefined,
     purpose: OtpPurpose = 'login',
   ): Promise<OtpRequestResult> {
-    await this.rateLimit.assert(
-      `otp:send:phone:${phone}`,
-      OTP_SENDS_PER_PHONE_PER_HOUR,
-      3600,
-    );
-    await this.rateLimit.assert(`otp:send:ip:${ip ?? 'unknown'}`, OTP_SENDS_PER_IP_PER_HOUR, 3600);
+    await this.rateLimit.assertPolicy('otpSendPerPhone', phone);
+    await this.rateLimit.assertPolicy('otpSendPerIp', ip ?? 'unknown');
 
     const code = randomInt(0, 1_000_000).toString().padStart(6, '0');
     const codeHash = this.crypto.hashOneTimeCode(phone, purpose, code);
@@ -71,8 +68,8 @@ export class OtpService {
     ip: string | undefined,
     purpose: OtpPurpose = 'login',
   ): Promise<void> {
-    await this.rateLimit.assert(`otp:verify:phone:${phone}`, 15, 900);
-    await this.rateLimit.assert(`otp:verify:ip:${ip ?? 'unknown'}`, 60, 900);
+    await this.rateLimit.assertPolicy('otpVerifyPerPhone', phone);
+    await this.rateLimit.assertPolicy('otpVerifyPerIp', ip ?? 'unknown');
 
     const codeHash = this.crypto.hashOneTimeCode(phone, purpose, code);
     const status = await this.db.transaction(async (tx) => {

@@ -5,16 +5,26 @@ import {
   ForbiddenException,
   Injectable,
   UnauthorizedException,
+  UnprocessableEntityException,
 } from '@nestjs/common';
-import { institutions, memberships, rolePermissions, roles, users } from '@learnloop/db';
+import {
+  impersonationSessions,
+  institutions,
+  memberships,
+  rolePermissions,
+  roles,
+  users,
+} from '@learnloop/db';
 import { and, eq, sql } from 'drizzle-orm';
 import { DatabaseService } from '../database/database.service';
+import { requiresGuardianConsent } from '../privacy/age';
 import { RateLimitService } from '../redis/rate-limit.service';
 import type {
   LoginInput,
   OtpVerifyInput,
   SignupInput,
   TwoFactorVerifyInput,
+  UpdateProfileInput,
 } from './auth.schemas';
 import {
   mapAuthUserRow,
@@ -125,6 +135,24 @@ function isUniqueViolation(error: unknown): boolean {
   return pgErrorCode(error) === '23505';
 }
 
+function guardianConsentUnprocessable(): UnprocessableEntityException {
+  return new UnprocessableEntityException({
+    title: 'Guardian consent required',
+    detail:
+      'Users under 18 need a parent or guardian to provide consent (guardianConsent: true) before the account can be created.',
+    code: 'guardian_consent_required',
+  });
+}
+
+function guardianConsentForbidden(): ForbiddenException {
+  return new ForbiddenException({
+    title: 'Forbidden',
+    detail:
+      'This account belongs to a user under 18 and a parent or guardian must provide consent before it can be used.',
+    code: 'guardian_consent_required',
+  });
+}
+
 @Injectable()
 export class AuthService {
   constructor(
@@ -147,6 +175,13 @@ export class AuthService {
       throw new ConflictException('An account with this phone number already exists');
     }
 
+    const now = new Date();
+    const needsConsent = requiresGuardianConsent(input.dateOfBirth, null, now);
+    if (needsConsent && input.guardianConsent !== true) {
+      throw guardianConsentUnprocessable();
+    }
+    const guardianConsentAt = needsConsent ? now : null;
+
     const passwordHash = await this.passwords.hash(input.password);
     const id = randomUUID();
     try {
@@ -157,7 +192,8 @@ export class AuthService {
           phone: input.phone ?? null,
           passwordHash,
           fullName: input.fullName,
-          dateOfBirth: input.dateOfBirth ?? null,
+          dateOfBirth: input.dateOfBirth,
+          guardianConsentAt,
         }),
       );
     } catch (error) {
@@ -174,16 +210,18 @@ export class AuthService {
         phone: input.phone ?? null,
         fullName: input.fullName,
         passwordHash,
+        dateOfBirth: input.dateOfBirth,
+        guardianConsentAt,
         isPlatformAdmin: false,
-        createdAt: new Date(),
+        createdAt: now,
       },
       meta,
     );
   }
 
   async login(input: LoginInput, meta: ClientMeta): Promise<AuthOutcome> {
-    await this.rateLimit.assert(`login:ip:${meta.ip ?? 'unknown'}`, 60, 900);
-    await this.rateLimit.assert(`login:email:${input.email}`, 10, 900);
+    await this.rateLimit.assertPolicy('loginPerIp', meta.ip ?? 'unknown');
+    await this.rateLimit.assertPolicy('loginPerEmail', input.email);
 
     const user = await this.findByEmail(input.email);
     // Always run one Argon2 verification so timing does not reveal account existence.
@@ -196,12 +234,13 @@ export class AuthService {
 
   async verifyTwoFactor(input: TwoFactorVerifyInput, meta: ClientMeta): Promise<SessionResult> {
     const userId = this.tokens.verifyTwoFactorChallenge(input.challengeToken);
-    await this.rateLimit.assert(`2fa:challenge:${userId}`, 10, 300);
+    await this.rateLimit.assertPolicy('twoFactorPerChallenge', userId);
 
     const user = await this.findUserById(userId);
     if (!user) throw new UnauthorizedException('Invalid or expired two-factor challenge');
     const valid = await this.totp.verifyForUser(userId, input.code);
     if (!valid) throw new UnauthorizedException('Invalid authenticator code');
+    this.assertGuardianConsentForSession(user);
     return this.issueSession(user, meta);
   }
 
@@ -221,6 +260,17 @@ export class AuthService {
           'fullName is required to create a new account; request a new code and include fullName',
         );
       }
+      if (!input.dateOfBirth) {
+        throw new BadRequestException(
+          'dateOfBirth (YYYY-MM-DD) is required to create a new account; request a new code and include fullName and dateOfBirth',
+        );
+      }
+      const now = new Date();
+      const needsConsent = requiresGuardianConsent(input.dateOfBirth, null, now);
+      if (needsConsent && input.guardianConsent !== true) {
+        throw guardianConsentUnprocessable();
+      }
+      const guardianConsentAt = needsConsent ? now : null;
       const id = randomUUID();
       try {
         await this.db.withUser(id, (tx) =>
@@ -228,6 +278,8 @@ export class AuthService {
             id,
             phone: input.phone,
             fullName: input.fullName as string,
+            dateOfBirth: input.dateOfBirth as string,
+            guardianConsentAt,
           }),
         );
         user = {
@@ -236,8 +288,10 @@ export class AuthService {
           phone: input.phone,
           fullName: input.fullName,
           passwordHash: null,
+          dateOfBirth: input.dateOfBirth,
+          guardianConsentAt,
           isPlatformAdmin: false,
-          createdAt: new Date(),
+          createdAt: now,
         };
       } catch (error) {
         if (!isUniqueViolation(error)) throw error;
@@ -281,6 +335,10 @@ export class AuthService {
           phone: null,
           fullName: profile.name,
           passwordHash: null,
+          // Google does not provide date_of_birth; the user completes the
+          // profile via PATCH /auth/me, which enforces guardian consent for minors.
+          dateOfBirth: null,
+          guardianConsentAt: null,
           isPlatformAdmin: false,
           createdAt: new Date(),
         };
@@ -311,6 +369,7 @@ export class AuthService {
       await this.refreshTokens.revokeFamily(rotated.token);
       throw new UnauthorizedException('Account no longer exists');
     }
+    this.assertGuardianConsentForSession(user);
 
     // Re-evaluate the active institution on every refresh: if the membership was
     // removed or a mandatory-2FA policy now applies, fall back to an unscoped token
@@ -367,6 +426,7 @@ export class AuthService {
   ): Promise<SwitchInstitutionResult> {
     const user = await this.findUserById(userId);
     if (!user) throw new UnauthorizedException('Account no longer exists');
+    this.assertGuardianConsentForSession(user);
 
     const context = await this.loadInstitutionContext(user.id, institutionId, true);
     if (!context) {
@@ -523,10 +583,56 @@ export class AuthService {
       role: string | null;
       scopes: Record<string, string>;
       impersonator: { sub: string } | null;
+      impersonationSessionId: string | null;
     };
+    impersonation: {
+      sessionId: string;
+      reason: string | null;
+      startedAt: Date | null;
+      expiresAt: Date | null;
+      impersonator: { id: string; fullName: string | null; email: string | null };
+    } | null;
   }> {
     const user = await this.findUserById(userId);
     if (!user) throw new UnauthorizedException('Account no longer exists');
+
+    let impersonation: {
+      sessionId: string;
+      reason: string | null;
+      startedAt: Date | null;
+      expiresAt: Date | null;
+      impersonator: { id: string; fullName: string | null; email: string | null };
+    } | null = null;
+
+    if (claims.impersonator && claims.impersonationSessionId) {
+      const admin = await this.findUserById(claims.impersonator.sub);
+      const sessionRows = claims.inst
+        ? await this.db.withContext(claims.inst, claims.impersonator.sub, (tx) =>
+            tx
+              .select({
+                reason: impersonationSessions.reason,
+                startedAt: impersonationSessions.startedAt,
+                expiresAt: impersonationSessions.expiresAt,
+              })
+              .from(impersonationSessions)
+              .where(eq(impersonationSessions.id, claims.impersonationSessionId as string))
+              .limit(1),
+          )
+        : [];
+      const session = sessionRows[0];
+      impersonation = {
+        sessionId: claims.impersonationSessionId,
+        reason: session?.reason ?? null,
+        startedAt: session?.startedAt ?? null,
+        expiresAt: session?.expiresAt ?? null,
+        impersonator: {
+          id: claims.impersonator.sub,
+          fullName: admin?.fullName ?? null,
+          email: admin?.email ?? null,
+        },
+      };
+    }
+
     return {
       user: toPublicUser(user),
       twoFactorEnabled: await this.totp.isEnabled(userId),
@@ -535,8 +641,60 @@ export class AuthService {
         role: claims.role ?? null,
         scopes: claims.scopes,
         impersonator: claims.impersonator ?? null,
+        impersonationSessionId: claims.impersonationSessionId ?? null,
       },
+      impersonation,
     };
+  }
+
+  /**
+   * Self-service profile completion (FR-1.13): records date_of_birth for
+   * accounts that do not have one yet (e.g. Google signups) and captures
+   * guardian consent for under-18s. Refuses to make a minor minor-without-
+   * consent reachable.
+   */
+  async updateProfile(
+    userId: string,
+    input: UpdateProfileInput,
+  ): Promise<{ user: PublicUser; profileComplete: boolean }> {
+    const user = await this.findUserById(userId);
+    if (!user) throw new UnauthorizedException('Account no longer exists');
+    const now = new Date();
+    const dateOfBirth = input.dateOfBirth ?? user.dateOfBirth;
+    let guardianConsentAt = user.guardianConsentAt;
+
+    if (requiresGuardianConsent(dateOfBirth, guardianConsentAt, now)) {
+      if (input.guardianConsent !== true) {
+        throw guardianConsentUnprocessable();
+      }
+      guardianConsentAt = now;
+    }
+
+    const rows = await this.db.withUser(userId, (tx) =>
+      tx
+        .update(users)
+        .set({
+          fullName: input.fullName ?? user.fullName,
+          dateOfBirth,
+          guardianConsentAt,
+          updatedAt: now,
+        })
+        .where(eq(users.id, userId))
+        .returning({
+          id: users.id,
+          email: users.email,
+          phone: users.phone,
+          fullName: users.fullName,
+          passwordHash: users.passwordHash,
+          dateOfBirth: users.dateOfBirth,
+          guardianConsentAt: users.guardianConsentAt,
+          isPlatformAdmin: users.isPlatformAdmin,
+          createdAt: users.createdAt,
+        }),
+    );
+    const updated = rows[0];
+    if (!updated) throw new UnauthorizedException('Account no longer exists');
+    return { user: toPublicUser(updated, now), profileComplete: Boolean(updated.dateOfBirth) };
   }
 
   async setupTotp(userId: string): Promise<{ secret: string; otpauthUrl: string }> {
@@ -571,7 +729,14 @@ export class AuthService {
 
   // --- Internals -----------------------------------------------------------------------
 
+  private assertGuardianConsentForSession(user: AuthUserRecord): void {
+    if (requiresGuardianConsent(user.dateOfBirth, user.guardianConsentAt)) {
+      throw guardianConsentForbidden();
+    }
+  }
+
   private async completePrimaryAuth(user: AuthUserRecord, meta: ClientMeta): Promise<AuthOutcome> {
+    this.assertGuardianConsentForSession(user);
     if (await this.totp.isEnabled(user.id)) {
       return {
         twoFactorRequired: true,
@@ -582,6 +747,7 @@ export class AuthService {
   }
 
   private async issueSession(user: AuthUserRecord, meta: ClientMeta): Promise<SessionResult> {
+    this.assertGuardianConsentForSession(user);
     const refresh = await this.refreshTokens.issue(user.id, meta);
     const accessToken = this.tokens.signAccessToken({ userId: user.id });
     return {
@@ -619,6 +785,8 @@ export class AuthService {
           phone: users.phone,
           fullName: users.fullName,
           passwordHash: users.passwordHash,
+          dateOfBirth: users.dateOfBirth,
+          guardianConsentAt: users.guardianConsentAt,
           isPlatformAdmin: users.isPlatformAdmin,
           createdAt: users.createdAt,
         })

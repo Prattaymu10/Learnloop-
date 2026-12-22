@@ -2,6 +2,7 @@ import { CanActivate, ExecutionContext, Injectable, UnauthorizedException } from
 import type { Request } from 'express';
 import { ClsService } from 'nestjs-cls';
 import type { AppContextStore } from '../common/context/app-context';
+import { SessionValidatorService } from './session-validator.service';
 import { TokenService, type TokenClaims } from './token.service';
 
 export interface AuthenticatedRequest extends Request {
@@ -18,10 +19,11 @@ export interface AuthenticatedRequest extends Request {
 export class JwtAuthGuard implements CanActivate {
   constructor(
     private readonly tokens: TokenService,
+    private readonly sessionValidator: SessionValidatorService,
     private readonly cls: ClsService<AppContextStore>,
   ) {}
 
-  canActivate(context: ExecutionContext): boolean {
+  async canActivate(context: ExecutionContext): Promise<boolean> {
     const req = context.switchToHttp().getRequest<AuthenticatedRequest>();
     const header = req.headers.authorization;
     if (!header || !header.startsWith('Bearer ')) {
@@ -31,6 +33,7 @@ export class JwtAuthGuard implements CanActivate {
     if (!token) throw new UnauthorizedException('Missing access token');
 
     const claims = this.tokens.verifyAccessToken(token);
+    await this.sessionValidator.assertUsable(claims);
     req.user = claims;
     this.cls.set('userId', claims.sub);
     if (claims.inst) {

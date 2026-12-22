@@ -181,6 +181,7 @@ async function main(): Promise<void> {
         fullName,
         email,
         password: 'Str0ng-pass-verify!',
+        dateOfBirth: '1990-01-01',
         ...(phone ? { phone } : {}),
       },
     });

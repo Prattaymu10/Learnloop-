@@ -217,3 +217,66 @@ footer {
     padding-top: 2.25rem;
   }
 }
+
+.impersonation-banner {
+  position: sticky;
+  top: 0;
+  z-index: 1000;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem 1rem;
+  padding: 0.65rem 1rem;
+  background: #7c2d12;
+  border-bottom: 1px solid #fb923c;
+  color: #ffedd5;
+  font-size: 0.9rem;
+}
+
+.impersonation-banner__dot {
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  background: #fdba74;
+  box-shadow: 0 0 0 3px rgba(253, 186, 116, 0.25);
+}
+
+.impersonation-banner__text {
+  flex: 1 1 20rem;
+}
+
+.impersonation-banner__reason {
+  opacity: 0.85;
+}
+
+.impersonation-banner__countdown {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.25);
+}
+
+.impersonation-banner__exit {
+  cursor: pointer;
+  border: 1px solid #fdba74;
+  border-radius: 8px;
+  background: transparent;
+  color: #fff7ed;
+  padding: 0.35rem 0.75rem;
+  font-weight: 600;
+}
+
+.impersonation-banner__exit:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.impersonation-banner__exit:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.impersonation-banner__error {
+  flex-basis: 100%;
+  color: #fecaca;
+}

@@ -8,10 +8,11 @@ import { JwtAuthGuard } from './jwt-auth.guard';
 import { OtpService } from './otp.service';
 import { PasswordService } from './password.service';
 import { RefreshTokenService } from './refresh-token.service';
+import { SessionValidatorService } from './session-validator.service';
 import { TokenService } from './token.service';
 import { TotpService } from './totp.service';
 
-/** Module 1 — Auth core (FR-1.1–1.4). Permissions/ABAC guards arrive in Step 4. */
+/** Module 1 — Auth core (FR-1.1—1.4, 1.11—1.13). */
 @Module({
   controllers: [AuthController],
   providers: [
@@ -23,9 +24,18 @@ import { TotpService } from './totp.service';
     TotpService,
     OtpService,
     GoogleOidcService,
+    SessionValidatorService,
     JwtAuthGuard,
     InstitutionGuard,
   ],
-  exports: [AuthService, CryptoService, TokenService, TotpService, JwtAuthGuard, InstitutionGuard],
+  exports: [
+    AuthService,
+    CryptoService,
+    TokenService,
+    TotpService,
+    SessionValidatorService,
+    JwtAuthGuard,
+    InstitutionGuard,
+  ],
 })
 export class AuthModule {}

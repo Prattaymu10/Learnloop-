@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isPlausibleDateOfBirth } from '../privacy/age';
 
 /** E.164 phone numbers, e.g. +8801712345678. */
 export const PHONE_PATTERN = /^\+[1-9]\d{7,14}$/;
@@ -35,25 +36,37 @@ const optionalPhone = z.preprocess(
   phoneSchema.optional(),
 );
 
+/** FR-1.13: calendar date (YYYY-MM-DD), real date, not in the future, age <= 120. */
+export const dateOfBirthSchema = z
+  .string()
+  .trim()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'dateOfBirth must be YYYY-MM-DD')
+  .refine(
+    (value) => isPlausibleDateOfBirth(value),
+    'dateOfBirth must be a real calendar date between 1900 and today',
+  );
+
 const optionalDate = z.preprocess(
   (value) => (value === '' || value === null ? undefined : value),
-  z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/, 'dateOfBirth must be YYYY-MM-DD')
-    .optional(),
+  dateOfBirthSchema.optional(),
 );
 
 /**
  * Email + password signup. Phone-only signup goes through the OTP flow
  * (`/auth/otp/request` then `/auth/otp/verify` with `fullName`), which proves
  * ownership of the phone number before the account is created.
+ *
+ * Under-18 accounts must attest guardian consent (`guardianConsent: true`) at
+ * creation; the server records `guardian_consent_at` and otherwise refuses the
+ * signup with code `guardian_consent_required`.
  */
 export const signupSchema = z.object({
   fullName: fullNameSchema,
   email: emailSchema,
   password: passwordSchema,
   phone: optionalPhone,
-  dateOfBirth: optionalDate,
+  dateOfBirth: dateOfBirthSchema,
+  guardianConsent: z.boolean().optional(),
 });
 
 export const loginSchema = z.object({
@@ -70,6 +83,10 @@ export const otpVerifySchema = z.object({
   code: codeSchema,
   /** Required only when the phone number does not belong to an account yet. */
   fullName: fullNameSchema.optional(),
+  /** Required only when creating a new phone-only account. */
+  dateOfBirth: optionalDate,
+  /** Required for under-18 accounts when creating a new phone-only account. */
+  guardianConsent: z.boolean().optional(),
 });
 
 export const twoFactorVerifySchema = z.object({
@@ -90,7 +107,14 @@ export const switchInstitutionSchema = z.object({
   institutionId: z.string().uuid('institutionId must be a UUID'),
 });
 
+export const updateProfileSchema = z.object({
+  fullName: fullNameSchema.optional(),
+  dateOfBirth: dateOfBirthSchema.optional(),
+  guardianConsent: z.boolean().optional(),
+});
+
 export type SignupInput = z.infer<typeof signupSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
 export type OtpVerifyInput = z.infer<typeof otpVerifySchema>;
 export type TwoFactorVerifyInput = z.infer<typeof twoFactorVerifySchema>;
+export type UpdateProfileInput = z.infer<typeof updateProfileSchema>;

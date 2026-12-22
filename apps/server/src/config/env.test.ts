@@ -10,6 +10,7 @@ const productionEnv = {
   JWT_ACCESS_SECRET: 'a'.repeat(48),
   OTP_HASH_SECRET: 'c'.repeat(48),
   ENCRYPTION_KEY: randomBytes(32).toString('base64'),
+  PII_PSEUDONYM_SECRET: 'p'.repeat(48),
 };
 
 describe('validateEnv', () => {
@@ -43,6 +44,7 @@ describe('validateEnv', () => {
     expect(() => validateEnv({ JWT_ACCESS_SECRET: 'too-short' })).toThrow(/JWT_ACCESS_SECRET/);
     expect(() => validateEnv({ OTP_HASH_SECRET: 'too-short' })).toThrow(/OTP_HASH_SECRET/);
     expect(() => validateEnv({ ENCRYPTION_KEY: 'not-a-32-byte-key' })).toThrow(/ENCRYPTION_KEY/);
+    expect(() => validateEnv({ PII_PSEUDONYM_SECRET: 'too-short' })).toThrow(/PII_PSEUDONYM_SECRET/);
   });
 
   it('accepts a properly configured production environment', () => {
@@ -61,6 +63,9 @@ describe('validateEnv', () => {
     expect(() =>
       validateEnv({ ...productionEnv, ENCRYPTION_KEY: DEV_SECRETS.ENCRYPTION_KEY }),
     ).toThrow(/ENCRYPTION_KEY must not use the development placeholder/);
+    expect(() =>
+      validateEnv({ ...productionEnv, PII_PSEUDONYM_SECRET: DEV_SECRETS.PII_PSEUDONYM_SECRET }),
+    ).toThrow(/PII_PSEUDONYM_SECRET must not use the development placeholder/);
     expect(() =>
       validateEnv({
         ...productionEnv,

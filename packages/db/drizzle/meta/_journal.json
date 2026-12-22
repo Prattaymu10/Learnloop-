@@ -64,6 +64,13 @@
       "when": 1797973176747,
       "tag": "0008_assessment_abac",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797974073347,
+      "tag": "0009_operator_privacy",
+      "breakpoints": true
     }
   ]
 }

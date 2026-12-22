@@ -8,6 +8,7 @@ export const DEV_SECRETS = {
   JWT_ACCESS_SECRET: 'change-me-access-secret-min-32-chars-long',
   OTP_HASH_SECRET: 'change-me-otp-hash-secret-min-32-chars-long',
   ENCRYPTION_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+  PII_PSEUDONYM_SECRET: 'change-me-pseudonym-secret-min-32-chars-long',
 } as const;
 
 export const DEV_DATABASE_URL =
@@ -31,6 +32,8 @@ const baseEnvSchema = z.object({
   OTP_HASH_SECRET: z.string().min(32).default(DEV_SECRETS.OTP_HASH_SECRET),
   /** 32 bytes, base64 encoded (AES-256-GCM for TOTP secrets). */
   ENCRYPTION_KEY: z.string().min(1).default(DEV_SECRETS.ENCRYPTION_KEY),
+  /** HMAC key for stable pseudonyms in AI payloads (FR-1.13). */
+  PII_PSEUDONYM_SECRET: z.string().min(32).default(DEV_SECRETS.PII_PSEUDONYM_SECRET),
   REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().min(1).max(365).default(30),
   /** Google OIDC is optional; empty client id disables the endpoints (503). */
   GOOGLE_CLIENT_ID: z.string().default(''),

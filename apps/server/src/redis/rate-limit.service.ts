@@ -1,4 +1,5 @@
 import { HttpException, HttpStatus, Injectable, ServiceUnavailableException } from '@nestjs/common';
+import { RATE_LIMITS, rateLimitKey, type RateLimitPolicyName } from './rate-limit.policies';
 import { RedisService } from './redis.service';
 
 export interface RateLimitResult {
@@ -51,5 +52,21 @@ export class RateLimitService {
         HttpStatus.TOO_MANY_REQUESTS,
       );
     }
+  }
+
+  /** Consume one unit of a named policy from `RATE_LIMITS` for `subject`. */
+  consumePolicy(policyName: RateLimitPolicyName, subject: string): Promise<RateLimitResult> {
+    const policy = RATE_LIMITS[policyName];
+    return this.consume(rateLimitKey(policyName, subject), policy.limit, policy.windowSeconds);
+  }
+
+  /** Assert a named policy from `RATE_LIMITS` for `subject` (429 with retryAfter). */
+  async assertPolicy(policyName: RateLimitPolicyName, subject: string): Promise<void> {
+    const policy = RATE_LIMITS[policyName];
+    await this.assert(
+      rateLimitKey(policyName, subject),
+      policy.limit,
+      policy.windowSeconds,
+    );
   }
 }

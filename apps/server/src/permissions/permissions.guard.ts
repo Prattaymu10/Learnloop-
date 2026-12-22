@@ -10,6 +10,7 @@ import type { Request } from 'express';
 import { ClsService } from 'nestjs-cls';
 import type { AppContextStore } from '../common/context/app-context';
 import type { AuthenticatedRequest } from '../auth/jwt-auth.guard';
+import { SessionValidatorService } from '../auth/session-validator.service';
 import { TokenService } from '../auth/token.service';
 import { PermissionsService } from './permissions.service';
 import { PolicyService } from './policy.service';
@@ -48,6 +49,7 @@ export class PermissionsGuard implements CanActivate {
     private readonly tokens: TokenService,
     private readonly permissions: PermissionsService,
     private readonly policy: PolicyService,
+    private readonly sessionValidator: SessionValidatorService,
     private readonly cls: ClsService<AppContextStore>,
   ) {}
 
@@ -59,7 +61,7 @@ export class PermissionsGuard implements CanActivate {
     if (!required) return true;
 
     const req = context.switchToHttp().getRequest<PermissionsRequest>();
-    const claims = this.authenticate(req);
+    const claims = await this.authenticate(req);
     if (!claims.inst || !claims.role) {
       throw new ForbiddenException({
         title: 'Forbidden',
@@ -109,8 +111,11 @@ export class PermissionsGuard implements CanActivate {
     return true;
   }
 
-  private authenticate(req: PermissionsRequest) {
-    if (req.user) return req.user;
+  private async authenticate(req: PermissionsRequest) {
+    if (req.user) {
+      await this.sessionValidator.assertUsable(req.user);
+      return req.user;
+    }
     const header = req.headers.authorization;
     if (!header || !header.startsWith('Bearer ')) {
       throw new UnauthorizedException('Missing access token');
@@ -118,6 +123,7 @@ export class PermissionsGuard implements CanActivate {
     const token = header.slice('Bearer '.length).trim();
     if (!token) throw new UnauthorizedException('Missing access token');
     const claims = this.tokens.verifyAccessToken(token);
+    await this.sessionValidator.assertUsable(claims);
     req.user = claims;
     this.cls.set('userId', claims.sub);
     if (claims.inst) this.cls.set('institutionId', claims.inst);

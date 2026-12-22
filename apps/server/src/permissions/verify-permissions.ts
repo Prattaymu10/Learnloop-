@@ -139,7 +139,12 @@ async function main(): Promise<void> {
     const email = `${prefix}-${suffix}@learnloop.test`;
     createdEmails.push(email);
     const response = await call('POST', '/auth/signup', {
-      body: { fullName, email, password: 'Str0ng-pass-verify!' },
+      body: {
+        fullName,
+        email,
+        password: 'Str0ng-pass-verify!',
+        dateOfBirth: '1990-01-01',
+      },
     });
     if (response.status !== 201 || !response.body?.accessToken) {
       throw new Error(`signup ${prefix} failed: ${JSON.stringify(response.body)}`);

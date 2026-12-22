@@ -5,6 +5,7 @@ import {
   Get,
   HttpCode,
   HttpStatus,
+  Patch,
   Post,
   Query,
   Req,
@@ -16,6 +17,7 @@ import { ConfigService } from '@nestjs/config';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
 import { readCookie } from '../common/http-cookies';
+import { assertAllowedOrigin } from '../common/origin';
 import { parseInput } from '../common/validation';
 import type { Env } from '../config/env';
 import { AuthService, type AuthOutcome, type SessionResult } from './auth.service';
@@ -28,6 +30,7 @@ import {
   totpCodeSchema,
   totpDisableSchema,
   twoFactorVerifySchema,
+  updateProfileSchema,
 } from './auth.schemas';
 import type { ClientMeta } from './auth.types';
 import { CurrentUser } from './current-user.decorator';
@@ -165,9 +168,25 @@ export class AuthController {
   @Get('me')
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Current user and token claims' })
+  @ApiOperation({ summary: 'Current user and token claims (includes impersonation banner data)' })
   async me(@CurrentUser() user: TokenClaims) {
     return this.auth.getMe(user.sub, user);
+  }
+
+  @Patch('me')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Update profile: date of birth and guardian consent for under-18 accounts (FR-1.13)',
+  })
+  async updateMe(
+    @CurrentUser() user: TokenClaims,
+    @Body() body: unknown,
+    @Req() req: Request,
+  ) {
+    assertAllowedOrigin(req, this.config.get('WEB_ORIGIN', { infer: true }));
+    const input = parseInput(updateProfileSchema, body);
+    return this.auth.updateProfile(user.sub, input);
   }
 
   @Post('2fa/setup')
@@ -261,16 +280,7 @@ export class AuthController {
 
   /** CSRF defence-in-depth alongside SameSite=Strict: reject foreign browser origins. */
   private assertAllowedOrigin(req: Request): void {
-    const origin = req.headers.origin;
-    if (!origin) return;
-    const allowed = this.config
-      .get('WEB_ORIGIN', { infer: true })
-      .split(',')
-      .map((value) => value.trim())
-      .filter(Boolean);
-    if (!allowed.includes(origin)) {
-      throw new ForbiddenException('Origin not allowed');
-    }
+    assertAllowedOrigin(req, this.config.get('WEB_ORIGIN', { infer: true }));
   }
 
   private webOrigin(): string {
