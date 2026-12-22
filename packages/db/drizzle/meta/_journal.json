@@ -15,6 +15,41 @@
       "when": 1797354249527,
       "tag": "0001_init_tenancy_academic",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797969750163,
+      "tag": "0002_auth_tables",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797969756124,
+      "tag": "0003_rls_and_app_role",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797969941255,
+      "tag": "0004_rls_force_owner",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797970519132,
+      "tag": "0005_institution_2fa_policy",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797970520888,
+      "tag": "0006_auth_functions",
+      "breakpoints": true
     }
   ]
 }

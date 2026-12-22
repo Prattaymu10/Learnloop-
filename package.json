@@ -21,6 +21,8 @@
     "db:migrate": "pnpm --filter @learnloop/db db:migrate",
     "db:seed": "pnpm --filter @learnloop/db db:seed",
     "db:studio": "pnpm --filter @learnloop/db db:studio",
+    "db:verify-rls": "pnpm --filter @learnloop/db verify:rls",
+    "auth:verify": "pnpm --filter @learnloop/server verify:auth",
     "infra:up": "docker compose -f infra/docker-compose.yml up -d",
     "infra:down": "docker compose -f infra/docker-compose.yml down",
     "infra:logs": "docker compose -f infra/docker-compose.yml logs -f --tail=100"

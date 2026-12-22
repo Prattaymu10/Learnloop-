@@ -1,0 +1,1 @@
+ALTER TABLE "institutions" ADD COLUMN "require_admin_2fa" boolean DEFAULT false NOT NULL;

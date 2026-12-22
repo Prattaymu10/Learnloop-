@@ -1,10 +1,23 @@
-import { Controller, Get } from '@nestjs/common';
-import { ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Controller, Get, Res } from '@nestjs/common';
+import {
+  ApiOkResponse,
+  ApiOperation,
+  ApiServiceUnavailableResponse,
+  ApiTags,
+} from '@nestjs/swagger';
+import type { Response } from 'express';
+import { DatabaseService } from '../database/database.service';
+import { RedisService } from '../redis/redis.service';
 
 @ApiTags('health')
 @Controller('health')
 export class HealthController {
   private readonly startedAt = Date.now();
+
+  constructor(
+    private readonly database: DatabaseService,
+    private readonly redis: RedisService,
+  ) {}
 
   @Get('live')
   @ApiOperation({ summary: 'Liveness probe — the process is running' })
@@ -18,18 +31,22 @@ export class HealthController {
     };
   }
 
-  /**
-   * Readiness probe. Dependency checks (Postgres, Redis) are added in Phase 1
-   * when the Database and Redis modules are wired into the API.
-   */
   @Get('ready')
-  @ApiOperation({ summary: 'Readiness probe — the process can serve traffic' })
-  @ApiOkResponse({ description: 'Process is ready' })
-  ready() {
+  @ApiOperation({ summary: 'Readiness probe — Postgres and Redis are reachable' })
+  @ApiOkResponse({ description: 'Process is ready to serve traffic' })
+  @ApiServiceUnavailableResponse({ description: 'At least one dependency is unavailable' })
+  async ready(@Res({ passthrough: true }) res: Response) {
+    const [postgres, redis] = await Promise.all([this.database.ping(), this.redis.ping()]);
+    const ok = postgres && redis;
+
+    res.status(ok ? 200 : 503);
     return {
-      status: 'ok',
+      status: ok ? 'ok' : 'error',
       service: 'learnloop-api',
-      checks: { process: 'ok' },
+      checks: {
+        postgres: postgres ? 'ok' : 'fail',
+        redis: redis ? 'ok' : 'fail',
+      },
       timestamp: new Date().toISOString(),
     };
   }

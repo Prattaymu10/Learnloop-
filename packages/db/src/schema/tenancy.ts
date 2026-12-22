@@ -30,6 +30,8 @@ export const institutions = pgTable('institutions', {
   timezone: text('timezone').notNull().default('Asia/Dhaka'),
   plan: text('plan').$type<InstitutionPlan>().notNull().default('starter'),
   storageQuotaBytes: text('storage_quota_bytes').notNull().default('5368709120'), // 5 GiB, kept as text to avoid bigint parsing
+  /** Institution policy (FR-1.3): require TOTP 2FA for owner/admin/accountant. */
+  requireAdmin2fa: boolean('require_admin_2fa').notNull().default(false),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true })
     .notNull()

@@ -50,8 +50,11 @@ services:
       timeout: 3s
       retries: 12
 
+  # MinIO's upstream Docker Hub images (minio/minio, minio/mc) are no longer
+  # published, so we use Elestio's verified repackaging of the same MinIO
+  # server release (includes the `mc` client). See docs/adr/0002-minio-image.md.
   minio:
-    image: minio/minio:latest
+    image: elestio/minio:latest
     restart: unless-stopped
     command: server /data --console-address ":9001"
     environment:
@@ -69,7 +72,7 @@ services:
       retries: 12
 
   minio-init:
-    image: minio/mc:latest
+    image: elestio/minio:latest
     depends_on:
       minio:
         condition: service_healthy

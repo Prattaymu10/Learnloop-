@@ -44,8 +44,7 @@ F:\LearnLoop
 ## Prerequisites
 
 - **Node.js ≥ 22.12** (tested on v24.20) and **pnpm 12** (`npm i -g pnpm@latest` or `corepack enable pnpm`)
-- **Docker Desktop** (with Compose v2) for Postgres, Redis, MinIO, Mailpit and the optional services
-  > Not installed on the current machine yet — see "Running without Docker" below.
+- **Docker Desktop** (with Compose v2, WSL 2 backend) for Postgres, Redis, MinIO, Mailpit and the optional services
 
 ## Quickstart
 
@@ -100,15 +99,16 @@ docker compose -f infra/docker-compose.yml --profile rtc up -d            # Live
 docker compose -f infra/docker-compose.yml --profile observability up -d  # Jaeger + Prometheus
 ```
 
-### Running without Docker (current machine)
+### Running without Docker
 
-Docker Desktop is not installed here, so `pnpm infra:up`, `pnpm db:migrate` and
-`pnpm db:seed` cannot run yet. Everything else works: the API health endpoints, the
-web app (SSR), the worker/scheduler bootstrap and all unit tests. Install Docker Desktop
-(or point `DATABASE_URL` at any PostgreSQL 17 + pgvector/pg_trgm instance) to continue
-with the database steps.
+The app only needs `DATABASE_URL`; any PostgreSQL 17 instance with `pgvector` and `pg_trgm`
+works (managed Postgres or a native install). Redis, MinIO and the optional services can be
+added later when the matching module needs them.
 
-## Current status — Phase 0 complete
+> The local MinIO service uses `elestio/minio` because upstream `minio/minio` / `minio/mc`
+> images are no longer on Docker Hub — see `docs/adr/0002-minio-image.md`.
+
+## Current status — Phase 0 complete; Phase 1 Steps 1–2 (RLS baseline, auth core) complete
 
 - [x] pnpm + Turborepo monorepo with `apps/*` and `packages/*`
 - [x] `infra/docker-compose.yml` — core services + optional profiles (docs, scan, ai, rtc, observability)
@@ -117,7 +117,27 @@ with the database steps.
 - [x] `@learnloop/server` — NestJS 12 with `main.api.ts`, `main.worker.ts`, `main.scheduler.ts`, Zod-validated env, Helmet, CORS allowlist, cookie parser, Swagger, health endpoints, unit tests
 - [x] `@learnloop/web` — TanStack Start landing page consuming `@learnloop/shared` (verified SSR)
 - [x] `@learnloop/sandbox-runner` — health-checked skeleton
-- [x] ADR template + ADR-0001 (foundation decisions)
+- [x] ADR template + ADR-0001 (foundation decisions), ADR-0002 (MinIO image)
+- [x] Local stack verified on Docker Desktop (WSL 2): `postgres`, `redis`, `minio`, `mailpit` healthy; migrations applied (14 tables, `vector`/`pg_trgm`/`pgcrypto` installed); 16 permissions seeded
+- [x] Phase 1 Step 1 — RLS baseline: `learnloop_app` runtime role (no superuser/BYPASSRLS), fail-closed policies + `FORCE ROW LEVEL SECURITY` on all 18 tenant/auth tables, `pnpm db:verify-rls` (18 checks), Nest `DatabaseService` (`withTenant`/`withUser`/`transaction`) + `nestjs-cls` correlation context, `/health/ready` pings Postgres + Redis, auth tables (`refresh_tokens`, `otp_codes`, `totp_secrets`, `guardian_invites`) — see `docs/adr/0003-rls-baseline-and-auth-tables.md`
 
-**Next:** Phase 1 — Auth, multi-tenancy, RBAC/ABAC, RLS, guardian linking, CSV onboarding.
+- [x] Phase 1 Step 2 — Auth core: email+password signup (Argon2id), phone OTP signup/login (HMAC-hashed, 5-min expiry, 5 attempts, Redis rate limits), 15-min JWT access tokens, rotating opaque refresh tokens (SHA-256 stored, httpOnly SameSite=Strict cookie, family reuse detection), TOTP 2FA (AES-256-GCM secret, login challenge flow), Google OIDC (PKCE + JWKS, 503 until configured), RFC 9457 problem+json errors — see `docs/adr/0004-auth-core.md`
+
+Runtime connects as `learnloop_app` via `DATABASE_URL`; migrations/seeds use `DATABASE_ADMIN_URL`.
+Copy `.env.example` to `.env` before running anything. `pnpm db:migrate` provisions the
+`learnloop_app` password from `APP_DB_PASSWORD` (never hardcoded in SQL); production env
+validation refuses placeholder secrets, the dev `DATABASE_URL` and non-https `WEB_ORIGIN`.
+
+Verification scripts (need Postgres + Redis running):
+
+```powershell
+pnpm db:verify-rls                       # 18 RLS checks
+pnpm build; pnpm auth:verify             # 41 auth flow checks
+```
+
+Auth endpoints live under `/api/v1/auth` (`signup`, `login`, `refresh`, `logout`, `me`,
+`otp/request`, `otp/verify`, `2fa/setup|enable|disable|verify`, `google`,
+`google/callback`); see Swagger at http://localhost:4000/docs.
+
+**Next:** Phase 1 Step 3 — Institutions & onboarding (institution creation, branches, institution switching, system-role seeding, guardian linking, CSV/Excel onboarding).
 Step-by-step detail lives in [`docs/ROADMAP.md`](docs/ROADMAP.md).

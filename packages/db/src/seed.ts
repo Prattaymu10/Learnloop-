@@ -1,14 +1,14 @@
 import { PERMISSION_DESCRIPTIONS, PERMISSIONS } from '@learnloop/shared';
 import { createDb } from './client.js';
-import { databaseUrl } from './config.js';
+import { adminDatabaseUrl } from './config.js';
 import { permissions } from './schema/index.js';
 
 /**
- * Phase 0 seed: the global permission catalogue.
+ * Seed: the global permission catalogue (owner connection; idempotent).
  * Institution demo data and system-role seeding arrive with Phase 1.
  */
 async function main(): Promise<void> {
-  const handle = createDb(databaseUrl());
+  const handle = createDb(adminDatabaseUrl());
   try {
     await handle.db
       .insert(permissions)

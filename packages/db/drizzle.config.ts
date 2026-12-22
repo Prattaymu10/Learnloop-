@@ -11,7 +11,10 @@ export default defineConfig({
   dialect: 'postgresql',
   casing: 'snake_case',
   dbCredentials: {
-    url: process.env.DATABASE_URL ?? 'postgresql://learnloop:learnloop@localhost:5432/learnloop',
+    // drizzle-kit must connect as the table owner (admin), never as the RLS-bound app role.
+    url:
+      process.env.DATABASE_ADMIN_URL ??
+      'postgresql://learnloop:learnloop@localhost:5432/learnloop',
   },
   verbose: true,
   strict: true,

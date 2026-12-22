@@ -27,9 +27,11 @@ Derived from `LearnLoop.pdf` §16.1 (Roadmap), §15 (Chaos Acceptance Tests) and
 | 0.7 | `apps/sandbox-runner`: `/health` skeleton + security posture README | done |
 | 0.8 | ADR template + ADR-0001 foundation decisions | done |
 
-**Remaining housekeeping for this machine:** install Docker Desktop, then run
-`Copy-Item .env.example .env`, `pnpm infra:up`, `pnpm db:migrate`, `pnpm db:seed`.
-CI (GitHub Actions running install → build → typecheck → test) is a small follow-up.
+**Local stack verified (2026-12-23):** Docker Desktop with WSL 2 → `pnpm infra:up` (postgres, redis,
+minio via `elestio/minio`, mailpit all healthy), `pnpm db:migrate` applied both migrations,
+`pnpm db:seed` inserted 16 permissions. See `docs/adr/0002-minio-image.md`.
+
+**Remaining housekeeping:** add CI (GitHub Actions running install → build → typecheck → test).
 
 ---
 
@@ -38,21 +40,27 @@ CI (GitHub Actions running install → build → typecheck → test) is a small 
 **Goal:** a user can sign up, join/switch institutions, and every endpoint is protected by
 permission + ABAC checks backed by Postgres RLS.
 
-1. **Database & RLS baseline**
-   - Add `learnloop_app` non-superuser role and RLS policies on every tenant table using
+1. **Database & RLS baseline** — DONE (2026-12-23, ADR-0003)
+   - [x] Add `learnloop_app` non-superuser role and RLS policies on every tenant table using
      `current_setting('app.institution_id', true)`; force RLS on table owners.
-   - Wrap all request-scoped DB access in `withTenant()`; add Nest `DatabaseModule` + request
+   - [x] Wrap all request-scoped DB access in `withTenant()`; add Nest `DatabaseModule` + request
      context (`nestjs-cls`) that carries userId, institutionId, correlationId.
-   - Extend `/api/v1/health/ready` to ping Postgres and Redis.
-   - Add auth tables: `refresh_tokens` (hashed, family id, rotated/revoked), `otp_codes`
+   - [x] Extend `/api/v1/health/ready` to ping Postgres and Redis.
+   - [x] Add auth tables: `refresh_tokens` (hashed, family id, rotated/revoked), `otp_codes`
      (hashed, expires_at, attempts), `totp_secrets` (encrypted), `guardian_invites`.
-2. **Auth core (Module 1, FR-1.1–1.3)**
-   - Email/password signup with Argon2id; phone OTP login (hashed, 5-min expiry, 5 attempts,
+   - Verified: `pnpm db:verify-rls` (18 checks), `/health/ready` → `{postgres: ok, redis: ok}`.
+2. **Auth core (Module 1, FR-1.1–1.3)** — DONE (2026-12-23, ADR-0004)
+   - [x] Email/password signup with Argon2id; phone OTP login (hashed, 5-min expiry, 5 attempts,
      rate-limited per phone + IP via Redis).
-   - 15-minute JWT access tokens (claims: sub, inst, role, scopes, impersonator?); rotating refresh
+   - [x] 15-minute JWT access tokens (claims: sub, inst, role, scopes, impersonator?); rotating refresh
      tokens in httpOnly cookies with family-based reuse detection.
-   - Optional TOTP 2FA (AES-256-GCM encrypted secret); institution policy requiring 2FA for
-     Owner/Admin/Accountant; Google OIDC for staff/students.
+   - [x] Optional TOTP 2FA (AES-256-GCM encrypted secret); Google OIDC endpoints (503 until
+     configured). `institutions.require_admin_2fa` added; enforcement of mandatory 2FA for
+     Owner/Admin/Accountant + Google role restriction land with institution context in Step 3.
+   - Verified: 31 server unit tests; `pnpm auth:verify` → 41 checks. SMS delivery gateway and
+     email verification/password reset are follow-ups (OTP `devCode` is dev-only).
+   - Public-repo hardening: role password provisioned from `APP_DB_PASSWORD` (not in migration);
+     `validateEnv()` refuses placeholder/short secrets and dev `DATABASE_URL` in production.
 3. **Institutions & onboarding (FR-1.4–1.6)**
    - Institution creation (owner bootstrap), branches, institution switching (active `inst` claim
      via token exchange).

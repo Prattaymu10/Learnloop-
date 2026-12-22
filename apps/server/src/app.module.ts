@@ -1,6 +1,12 @@
 import { Module } from '@nestjs/common';
+import { APP_FILTER } from '@nestjs/core';
+import { AuthModule } from './auth/auth.module';
+import { AppContextModule } from './common/context/context.module';
+import { ProblemDetailsFilter } from './common/problem-details.filter';
 import { AppConfigModule } from './config/config.module';
+import { DatabaseModule } from './database/database.module';
 import { HealthModule } from './health/health.module';
+import { RedisModule } from './redis/redis.module';
 
 /**
  * API entry point module (main.api.ts).
@@ -9,6 +15,14 @@ import { HealthModule } from './health/health.module';
  * attendance, fees, notifications, audit, scheduler) are added phase by phase.
  */
 @Module({
-  imports: [AppConfigModule, HealthModule],
+  imports: [
+    AppConfigModule,
+    AppContextModule,
+    DatabaseModule,
+    RedisModule,
+    HealthModule,
+    AuthModule,
+  ],
+  providers: [{ provide: APP_FILTER, useClass: ProblemDetailsFilter }],
 })
 export class AppModule {}

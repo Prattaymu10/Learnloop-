@@ -40,6 +40,7 @@
     "db:migrate": "tsx src/migrate.ts",
     "db:seed": "tsx src/seed.ts",
     "db:studio": "drizzle-kit studio",
+    "verify:rls": "tsx src/verify-rls.ts",
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
