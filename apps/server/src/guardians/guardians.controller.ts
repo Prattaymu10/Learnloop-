@@ -12,10 +12,10 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { InstitutionGuard } from '../auth/institution.guard';
-import { InstitutionRoles } from '../auth/institution-roles.decorator';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import type { TokenClaims } from '../auth/token.service';
 import { parseInput } from '../common/validation';
+import { RequirePermission } from '../permissions/require-permission.decorator';
 import {
   acceptGuardianInviteSchema,
   createGuardianInviteSchema,
@@ -38,12 +38,7 @@ export class GuardiansController {
   })
   async createLinkCode(@CurrentUser() user: TokenClaims, @Body() body: unknown) {
     const input = parseInput(createLinkCodeSchema, body);
-    return this.guardians.createLinkCode(
-      user.sub,
-      user.role as string,
-      user.inst as string,
-      input,
-    );
+    return this.guardians.createLinkCode(user.sub, user.inst as string, input);
   }
 
   @Post('link')
@@ -61,7 +56,14 @@ export class GuardiansController {
 
   @Post('invites')
   @UseGuards(JwtAuthGuard, InstitutionGuard)
-  @InstitutionRoles('owner', 'admin', 'teacher')
+  @RequirePermission('user:invite', {
+    resource: (req) => {
+      const studentUserId = (req.body as { studentUserId?: unknown } | undefined)?.studentUserId;
+      return typeof studentUserId === 'string'
+        ? { type: 'student', studentUserId }
+        : { type: 'institution' };
+    },
+  })
   @ApiOperation({ summary: 'Create an SMS guardian invite for a student (owner/admin/teacher)' })
   async createInvite(@CurrentUser() user: TokenClaims, @Body() body: unknown) {
     const input = parseInput(createGuardianInviteSchema, body);
@@ -90,7 +92,7 @@ export class GuardiansController {
 
   @Get('links')
   @UseGuards(JwtAuthGuard, InstitutionGuard)
-  @InstitutionRoles('owner', 'admin', 'teacher')
+  @RequirePermission('user:invite')
   @ApiOperation({ summary: 'List active guardian links in the institution (owner/admin/teacher)' })
   async links(@CurrentUser() user: TokenClaims) {
     return this.guardians.listLinks(user.inst as string);

@@ -9,6 +9,7 @@ import { GuardiansModule } from './guardians/guardians.module';
 import { HealthModule } from './health/health.module';
 import { InstitutionsModule } from './institutions/institutions.module';
 import { OnboardingModule } from './onboarding/onboarding.module';
+import { PermissionsModule } from './permissions/permissions.module';
 import { RedisModule } from './redis/redis.module';
 
 /**
@@ -24,6 +25,7 @@ import { RedisModule } from './redis/redis.module';
     DatabaseModule,
     RedisModule,
     HealthModule,
+    PermissionsModule,
     AuthModule,
     InstitutionsModule,
     GuardiansModule,

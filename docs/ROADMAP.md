@@ -78,13 +78,28 @@ permission + ABAC checks backed by Postgres RLS.
      `WorkerModule`/BullMQ `io` worker, CSV and `.xlsx`). Migrations `0000`–`0007`.
      SMS/email delivery provider, credential distribution for onboarded students and the
      Step 4 permission/ABAC guard are follow-ups.
-4. **Permissions & ABAC (FR-1.7–1.10)**
-   - `@RequirePermission('submission:grade')` decorator + global guard.
-   - Redis cache of resolved permissions per `(user, institution)` with pub/sub invalidation.
-   - `PolicyService.can(user, action, resource, now)` evaluating: section/TA assignment,
-     enrollment, guardian links, branch scope, time rules (grade published? exam window open?
-     tutor locked during exam?).
-   - Reusable Drizzle fragments: `visibleSectionsWhere(user)`, `visibleGradesWhere(user, now)`.
+4. **Permissions & ABAC (FR-1.7–1.10)** — DONE (2026-12-23, ADR-0006)
+   - [x] `@RequirePermission(permission, { resource?, detail? })` decorator + global
+     `PermissionsGuard` (`APP_GUARD`), with token fallback, CLS binding, permission-key check
+     and optional `PolicyService` evaluation for concrete resources. Step 3 controllers
+     migrated off the removed `@InstitutionRoles`; `InstitutionGuard` now only enforces the
+     institution claim.
+   - [x] Redis two-level cache of resolved permissions per `(user, institution)` and per role
+     (300 s TTL), pub/sub invalidation (`learnloop:permissions:invalidate`), DB fallback on
+     Redis errors (fail-safe, never fail-open).
+   - [x] `PolicyService.can(user, action, resource, now)` / `evaluate(...)` with pure
+     `evaluatePolicy` rules covering all 12 scopes: section/TA assignment, enrollment,
+     guardian links, branch scope, time rules (grade published, exam window
+     `[opensAt, closesAt)`, tutor locked during active exam).
+   - [x] Reusable Drizzle fragments `visibleSectionsWhere(user)` and
+     `visibleGradesWhere(user, now)` in `@learnloop/db`; minimal `exams`/`grades` schema and
+     `sections.branch_id` (migration `0008_assessment_abac`, RLS fail-closed).
+   - Verified: 88 unit tests (79 server in 12 files + 9 db visibility tests);
+     `pnpm db:verify-rls` → 22 checks; `pnpm auth:verify` → 41 checks;
+     `pnpm institutions:verify` → 89 checks; `pnpm permissions:verify` → 57 checks
+     (endpoint × role matrix, cache/invalidation via direct + pub/sub, PolicyService rules
+     with DB fixtures, SQL visibility fragments under RLS, RLS fail-closed on new tables).
+     Migrations `0000`–`0008`.
 5. **Operator access, limits, privacy (FR-1.11–1.13)**
    - Super-admin impersonation with UI banner, 30-minute expiry, both identities audited.
    - Redis rate limits (e.g. 5 OTP sends/hour, 30 tutor messages/hour, 60 chat messages/min).

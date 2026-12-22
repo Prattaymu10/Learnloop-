@@ -21,9 +21,9 @@ import {
 import type { Response } from 'express';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { InstitutionGuard } from '../auth/institution.guard';
-import { InstitutionRoles } from '../auth/institution-roles.decorator';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import type { TokenClaims } from '../auth/token.service';
+import { RequirePermission } from '../permissions/require-permission.decorator';
 import { ONBOARDING_MAX_FILE_BYTES } from './onboarding.constants';
 import { OnboardingService, type UploadedOnboardingFile } from './onboarding.service';
 
@@ -35,7 +35,7 @@ export class OnboardingController {
   constructor(private readonly onboarding: OnboardingService) {}
 
   @Post('students')
-  @InstitutionRoles('owner', 'admin')
+  @RequirePermission('user:invite', { resource: () => ({ type: 'institution' }) })
   @HttpCode(HttpStatus.ACCEPTED)
   @UseInterceptors(
     FileInterceptor('file', {
@@ -61,12 +61,14 @@ export class OnboardingController {
   }
 
   @Get('jobs/:jobId')
+  @RequirePermission('user:invite', { resource: () => ({ type: 'institution' }) })
   @ApiOperation({ summary: 'Onboarding job status, progress and summary result' })
   async jobStatus(@CurrentUser() user: TokenClaims, @Param('jobId') jobId: string) {
     return this.onboarding.getJobStatus(user.inst as string, jobId);
   }
 
   @Get('jobs/:jobId/report')
+  @RequirePermission('user:invite', { resource: () => ({ type: 'institution' }) })
   @ApiOperation({ summary: 'Download the per-row error report CSV for an onboarding job' })
   async errorReport(
     @CurrentUser() user: TokenClaims,

@@ -108,7 +108,7 @@ added later when the matching module needs them.
 > The local MinIO service uses `elestio/minio` because upstream `minio/minio` / `minio/mc`
 > images are no longer on Docker Hub — see `docs/adr/0002-minio-image.md`.
 
-## Current status — Phase 0 complete; Phase 1 Steps 1–3 (RLS baseline, auth core, institutions & onboarding) complete
+## Current status — Phase 0 complete; Phase 1 Steps 1–4 (RLS baseline, auth core, institutions & onboarding, permissions & ABAC) complete
 
 - [x] pnpm + Turborepo monorepo with `apps/*` and `packages/*`
 - [x] `infra/docker-compose.yml` — core services + optional profiles (docs, scan, ai, rtc, observability)
@@ -123,6 +123,7 @@ added later when the matching module needs them.
 
 - [x] Phase 1 Step 2 — Auth core: email+password signup (Argon2id), phone OTP signup/login (HMAC-hashed, 5-min expiry, 5 attempts, Redis rate limits), 15-min JWT access tokens, rotating opaque refresh tokens (SHA-256 stored, httpOnly SameSite=Strict cookie, family reuse detection), TOTP 2FA (AES-256-GCM secret, login challenge flow), Google OIDC (PKCE + JWKS, 503 until configured), RFC 9457 problem+json errors — see `docs/adr/0004-auth-core.md`
 - [x] Phase 1 Step 3 — Institutions & onboarding: institution bootstrap with default branch and seeded system roles/permissions, branches, institution switching (`inst`/`role`/`scopes` claims, active institution persisted on the refresh token), mandatory admin 2FA enforcement + Google staff/student restriction, guardian linking via per-student HMAC link codes or SMS invites with many-to-many guardian↔child links and parent child switcher, bulk CSV/XLSX student onboarding as a BullMQ `io` job (idempotent re-upload, downloadable per-row error report) — see `docs/adr/0005-institutions-onboarding.md`
+- [x] Phase 1 Step 4 — Permissions & ABAC: `@RequirePermission` + global `PermissionsGuard` (replacing `@InstitutionRoles`), two-level Redis permission cache with pub/sub invalidation and DB fallback, `PolicyService.can(user, action, resource, now)` over section/TA assignment, enrollment, guardian links, branch scope and time rules (published grades, exam window, tutor lock), reusable `visibleSectionsWhere`/`visibleGradesWhere` SQL fragments, minimal `exams`/`grades` schema + RLS (migration `0008`) — see `docs/adr/0006-permissions-abac.md`
 
 Runtime connects as `learnloop_app` via `DATABASE_URL`; migrations/seeds use `DATABASE_ADMIN_URL`.
 Copy `.env.example` to `.env` before running anything. `pnpm db:migrate` provisions the
@@ -135,6 +136,7 @@ Verification scripts (need Postgres + Redis running):
 pnpm db:verify-rls                       # 22 RLS checks
 pnpm build; pnpm auth:verify             # 41 auth flow checks
 pnpm build; pnpm institutions:verify     # 89 institutions/guardian/onboarding checks (starts the real worker in-process)
+pnpm build; pnpm permissions:verify      # 57 permission guard / cache / ABAC / visibility checks
 ```
 
 Endpoints added in Step 3 (all under `/api/v1`, RFC 9457 errors, Swagger at
@@ -151,5 +153,5 @@ http://localhost:4000/docs):
 Bulk onboarding jobs are processed by the worker process (`pnpm dev:worker`, BullMQ queue `io`);
 run it alongside the API when exercising onboarding outside the verification script.
 
-**Next:** Phase 1 Step 4 — Permissions & ABAC (`@RequirePermission` guard, Redis permission cache, `PolicyService`, Drizzle visibility fragments).
+**Next:** Phase 1 Step 5 — Operator access, limits & privacy (super-admin impersonation with audit, Redis rate limits, minors' privacy/guardian consent, pseudonymized AI payloads).
 Step-by-step detail lives in [`docs/ROADMAP.md`](docs/ROADMAP.md).

@@ -9,7 +9,7 @@ import {
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
-import { institutions, users } from './tenancy.js';
+import { branches, institutions, users } from './tenancy.js';
 
 /**
  * Academic structure (LearnLoop §2.1, §13.1):
@@ -89,6 +89,8 @@ export const sections = pgTable(
     academicSessionId: uuid('academic_session_id')
       .notNull()
       .references(() => academicSessions.id, { onDelete: 'restrict' }),
+    /** null for legacy/unbranched sections; branch-scoped admins only see branches in their scope */
+    branchId: uuid('branch_id').references(() => branches.id, { onDelete: 'set null' }),
     name: text('name').notNull(),
     capacity: integer('capacity'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
@@ -101,6 +103,7 @@ export const sections = pgTable(
     uniqueIndex('sections_session_course_name_uq').on(t.academicSessionId, t.courseId, t.name),
     index('sections_institution_course_idx').on(t.institutionId, t.courseId),
     index('sections_institution_session_idx').on(t.institutionId, t.academicSessionId),
+    index('sections_institution_branch_idx').on(t.institutionId, t.branchId),
   ],
 );
 

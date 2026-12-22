@@ -5,6 +5,7 @@ export {
   type AccessScope,
   type Permission,
 } from './permissions.js';
+export { scopeOf, type AccessSubject } from './access.js';
 export {
   DEFAULT_ROLE_PERMISSIONS,
   ROLE_DEFINITIONS,

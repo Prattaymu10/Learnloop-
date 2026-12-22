@@ -20,6 +20,8 @@ import { CryptoService } from '../auth/crypto.service';
 import type { Env } from '../config/env';
 import { isUniqueViolation } from '../common/pg-errors';
 import { DatabaseService } from '../database/database.service';
+import { PermissionsService } from '../permissions/permissions.service';
+import { PolicyService } from '../permissions/policy.service';
 import { RateLimitService } from '../redis/rate-limit.service';
 import type {
   AcceptGuardianInviteInput,
@@ -29,7 +31,6 @@ import type {
 
 const LINK_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const GUARDIAN_INVITE_TTL_DAYS = 7;
-const STAFF_LINK_CODE_ROLES = new Set(['owner', 'admin', 'teacher']);
 
 export interface LinkedResult {
   linked: true;
@@ -75,6 +76,8 @@ export class GuardiansService {
     private readonly db: DatabaseService,
     private readonly crypto: CryptoService,
     private readonly rateLimit: RateLimitService,
+    private readonly permissions: PermissionsService,
+    private readonly policy: PolicyService,
     config: ConfigService<Env, true>,
   ) {
     this.devCodes = config.get('NODE_ENV', { infer: true }) !== 'production';
@@ -84,24 +87,41 @@ export class GuardiansService {
 
   async createLinkCode(
     actorId: string,
-    actorRole: string,
     institutionId: string,
     input: CreateLinkCodeInput,
   ) {
-    const target = input.studentUserId ?? actorId;
-    if (target !== actorId && !STAFF_LINK_CODE_ROLES.has(actorRole)) {
+    const subject = await this.permissions.getSubject(actorId, institutionId);
+    if (!subject) {
       throw new ForbiddenException({
         title: 'Forbidden',
-        detail: 'Only staff (owner/admin/teacher) can generate a link code for another student.',
-        code: 'role_forbidden',
+        detail: 'You do not have an active membership in this institution.',
+        code: 'permission_denied',
       });
     }
-    if (target === actorId && actorRole !== 'student') {
-      throw new ForbiddenException({
-        title: 'Forbidden',
-        detail: 'Only students can generate their own guardian link code.',
-        code: 'role_forbidden',
-      });
+    const target = input.studentUserId ?? actorId;
+    if (target === actorId) {
+      if (subject.role !== 'student') {
+        throw new ForbiddenException({
+          title: 'Forbidden',
+          detail: 'Only students can generate their own guardian link code.',
+          code: 'permission_denied',
+        });
+      }
+    } else {
+      const decision = await this.policy.evaluate(
+        subject,
+        'user:invite',
+        { type: 'student', studentUserId: target },
+        new Date(),
+      );
+      if (!decision.allowed) {
+        throw new ForbiddenException({
+          title: 'Forbidden',
+          detail:
+            'You need permission to manage guardian links for this student (owner/admin, or a teacher of the student’s section).',
+          code: 'permission_denied',
+        });
+      }
     }
 
     const membership = await this.db.withContext(institutionId, actorId, (tx) =>
@@ -120,7 +140,7 @@ export class GuardiansService {
         throw new ForbiddenException({
           title: 'Forbidden',
           detail: 'Only students can generate their own guardian link code.',
-          code: 'role_forbidden',
+          code: 'permission_denied',
         });
       }
       throw new NotFoundException('Student not found in this institution');

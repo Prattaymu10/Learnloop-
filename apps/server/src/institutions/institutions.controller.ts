@@ -13,9 +13,9 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { TokenClaims } from '../auth/token.service';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { InstitutionGuard } from '../auth/institution.guard';
-import { InstitutionRoles } from '../auth/institution-roles.decorator';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { parseInput } from '../common/validation';
+import { RequirePermission } from '../permissions/require-permission.decorator';
 import {
   createBranchSchema,
   createInstitutionSchema,
@@ -54,7 +54,7 @@ export class InstitutionsController {
 
   @Patch('current')
   @UseGuards(JwtAuthGuard, InstitutionGuard)
-  @InstitutionRoles('owner', 'admin')
+  @RequirePermission('course:manage', { resource: () => ({ type: 'institution' }) })
   @ApiOperation({ summary: 'Update institution settings (owner/admin)' })
   async update(@CurrentUser() user: TokenClaims, @Body() body: unknown) {
     const input = parseInput(updateInstitutionSchema, body);
@@ -63,7 +63,7 @@ export class InstitutionsController {
 
   @Get('current/members')
   @UseGuards(JwtAuthGuard, InstitutionGuard)
-  @InstitutionRoles('owner', 'admin')
+  @RequirePermission('user:invite', { resource: () => ({ type: 'institution' }) })
   @ApiOperation({ summary: 'List institution members with role and status (owner/admin)' })
   async members(@CurrentUser() user: TokenClaims) {
     return { members: await this.institutions.listMembers(user.inst as string) };
@@ -78,7 +78,7 @@ export class InstitutionsController {
 
   @Post('current/branches')
   @UseGuards(JwtAuthGuard, InstitutionGuard)
-  @InstitutionRoles('owner', 'admin')
+  @RequirePermission('course:manage', { resource: () => ({ type: 'institution' }) })
   @ApiOperation({ summary: 'Create a branch in the active institution (owner/admin)' })
   async createBranch(@CurrentUser() user: TokenClaims, @Body() body: unknown) {
     const input = parseInput(createBranchSchema, body);

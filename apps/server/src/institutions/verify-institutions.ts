@@ -851,8 +851,8 @@ async function main(): Promise<void> {
     );
     const studentUpload = await call('POST', '/onboarding/students', { token: tokenTaniaA, body: {} });
     check(
-      'bulk onboarding is restricted to owner/admin (student gets 403 role_forbidden)',
-      studentUpload.status === 403 && studentUpload.body?.code === 'role_forbidden',
+      'bulk onboarding is restricted to owner/admin (student gets 403 permission_denied)',
+      studentUpload.status === 403 && studentUpload.body?.code === 'permission_denied',
       studentUpload.body,
     );
 
@@ -1017,8 +1017,9 @@ async function main(): Promise<void> {
       body: { studentUserId: rafi.student_user_id },
     });
     check(
-      'a parent cannot generate link codes for other students (403 role_forbidden)',
-      parentCannotGenerate.status === 403 && parentCannotGenerate.body?.code === 'role_forbidden',
+      'a parent cannot generate link codes for other students (403 permission_denied)',
+      parentCannotGenerate.status === 403 &&
+        parentCannotGenerate.body?.code === 'permission_denied',
       parentCannotGenerate.body,
     );
     const parentCannotListLinks = await call('GET', '/guardians/links', { token: tokenParent1A });
