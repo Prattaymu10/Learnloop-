@@ -143,6 +143,37 @@ export const memberships = pgTable(
   ],
 );
 
+/**
+ * Per-student guardian link code (FR-1.6): a short-lived, rotatable code a
+ * student shares with a parent/guardian. Only the HMAC hash is stored; the
+ * redemption path is a narrow SECURITY DEFINER function because the guardian
+ * is not yet a member of the institution.
+ */
+export const studentLinkCodes = pgTable(
+  'student_link_codes',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    institutionId: uuid('institution_id')
+      .notNull()
+      .references(() => institutions.id, { onDelete: 'cascade' }),
+    studentUserId: uuid('student_user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    codeHash: text('code_hash').notNull(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    createdByUserId: uuid('created_by_user_id').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+    rotatedAt: timestamp('rotated_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('student_link_codes_student_uq').on(t.studentUserId),
+    uniqueIndex('student_link_codes_code_hash_uq').on(t.codeHash),
+    index('student_link_codes_institution_idx').on(t.institutionId),
+  ],
+);
+
 /** A guardian may have several children and a child several guardians. */
 export const guardianLinks = pgTable(
   'guardian_links',

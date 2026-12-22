@@ -86,6 +86,10 @@ export const totpDisableSchema = z.object({
   password: z.string().min(1).max(128).optional(),
 });
 
+export const switchInstitutionSchema = z.object({
+  institutionId: z.string().uuid('institutionId must be a UUID'),
+});
+
 export type SignupInput = z.infer<typeof signupSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
 export type OtpVerifyInput = z.infer<typeof otpVerifySchema>;

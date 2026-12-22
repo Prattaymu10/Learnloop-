@@ -139,11 +139,14 @@ export const enrollments = pgTable(
     studentUserId: uuid('student_user_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
+    /** Institution roll / admission number; natural idempotency key for bulk onboarding. */
+    rollNumber: text('roll_number'),
     status: text('status').$type<EnrollmentStatus>().notNull().default('active'),
     enrolledAt: timestamp('enrolled_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
     uniqueIndex('enrollments_section_student_uq').on(t.sectionId, t.studentUserId),
+    uniqueIndex('enrollments_institution_roll_uq').on(t.institutionId, t.rollNumber),
     index('enrollments_institution_student_idx').on(t.institutionId, t.studentUserId),
   ],
 );

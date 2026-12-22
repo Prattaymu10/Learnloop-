@@ -15,6 +15,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
+import { readCookie } from '../common/http-cookies';
 import { parseInput } from '../common/validation';
 import type { Env } from '../config/env';
 import { AuthService, type AuthOutcome, type SessionResult } from './auth.service';
@@ -23,6 +24,7 @@ import {
   otpRequestSchema,
   otpVerifySchema,
   signupSchema,
+  switchInstitutionSchema,
   totpCodeSchema,
   totpDisableSchema,
   twoFactorVerifySchema,
@@ -33,25 +35,6 @@ import { GoogleOidcService } from './google-oidc.service';
 import { JwtAuthGuard } from './jwt-auth.guard';
 import { RefreshTokenService } from './refresh-token.service';
 import type { TokenClaims } from './token.service';
-
-function readCookie(req: Request, name: string): string | undefined {
-  const parsed = (req as Request & { cookies?: Record<string, string> }).cookies;
-  if (parsed && typeof parsed[name] === 'string') return parsed[name];
-  const header = req.headers.cookie;
-  if (!header) return undefined;
-  for (const part of header.split(';')) {
-    const separator = part.indexOf('=');
-    if (separator === -1) continue;
-    if (part.slice(0, separator).trim() === name) {
-      try {
-        return decodeURIComponent(part.slice(separator + 1).trim());
-      } catch {
-        return undefined;
-      }
-    }
-  }
-  return undefined;
-}
 
 @ApiTags('auth')
 @Controller('auth')
@@ -161,6 +144,24 @@ export class AuthController {
 
   // --- Authenticated flows ----------------------------------------------------------
 
+  @Post('switch-institution')
+  @UseGuards(JwtAuthGuard)
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Switch active institution and mint a token with inst/role/scopes claims (FR-1.4)',
+  })
+  async switchInstitution(
+    @CurrentUser() user: TokenClaims,
+    @Body() body: unknown,
+    @Req() req: Request,
+  ) {
+    this.assertAllowedOrigin(req);
+    const input = parseInput(switchInstitutionSchema, body);
+    const refreshToken = readCookie(req, this.refreshTokens.cookieName);
+    return this.auth.switchInstitution(user.sub, input.institutionId, refreshToken);
+  }
+
   @Get('me')
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
@@ -238,8 +239,8 @@ export class AuthController {
   }
 
   private publicSession(session: SessionResult) {
-    const { accessToken, tokenType, expiresIn, user } = session;
-    return { accessToken, tokenType, expiresIn, user };
+    const { accessToken, tokenType, expiresIn, user, institution } = session;
+    return { accessToken, tokenType, expiresIn, user, institution: institution ?? null };
   }
 
   private respondWithOutcome(outcome: AuthOutcome, res: Response) {

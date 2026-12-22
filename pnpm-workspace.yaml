@@ -7,6 +7,8 @@ allowBuilds:
   esbuild: true
   lightningcss: true
   '@scarf/scarf': false
+  # Optional native accelerator for msgpackr (BullMQ); pure-JS fallback is used.
+  msgpackr-extract: false
 
 minimumReleaseAgeExclude:
   - '@nestjs/common@12.7.0'

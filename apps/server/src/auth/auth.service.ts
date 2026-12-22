@@ -2,11 +2,12 @@ import { randomUUID } from 'node:crypto';
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
-import { users } from '@learnloop/db';
-import { eq, sql } from 'drizzle-orm';
+import { institutions, memberships, rolePermissions, roles, users } from '@learnloop/db';
+import { and, eq, sql } from 'drizzle-orm';
 import { DatabaseService } from '../database/database.service';
 import { RateLimitService } from '../redis/rate-limit.service';
 import type {
@@ -29,6 +30,46 @@ import { RefreshTokenService } from './refresh-token.service';
 import { ACCESS_TOKEN_TTL_SECONDS, TokenService, type TokenClaims } from './token.service';
 import { TotpService } from './totp.service';
 
+/** Roles that an institution can require TOTP 2FA for (FR-1.3). */
+export const ADMIN_2FA_ROLES = new Set(['owner', 'admin', 'accountant']);
+
+/** FR-1.3: Google login is offered to staff and students, not parents/guardians. */
+export const GOOGLE_LOGIN_ROLE_KEYS = new Set([
+  'owner',
+  'admin',
+  'accountant',
+  'teacher',
+  'ta',
+  'student',
+]);
+
+/**
+ * Decides whether an account may sign in with Google given its active
+ * institution roles. Accounts with no active membership yet (new or pending)
+ * are allowed; an account that only holds parent memberships must use phone
+ * OTP / guardian linking instead.
+ */
+export function googleLoginAllowedForRoles(activeRoles: string[]): boolean {
+  if (activeRoles.length === 0) return true;
+  return activeRoles.some((role) => GOOGLE_LOGIN_ROLE_KEYS.has(role));
+}
+
+export interface InstitutionSummary {
+  id: string;
+  name: string;
+  slug: string;
+  timezone: string;
+  plan: string;
+  requireAdmin2fa: boolean;
+}
+
+export interface SessionInstitution {
+  id: string;
+  name: string;
+  slug: string;
+  role: string;
+}
+
 export interface SessionResult {
   accessToken: string;
   tokenType: 'Bearer';
@@ -36,6 +77,34 @@ export interface SessionResult {
   user: PublicUser;
   refreshToken: string;
   refreshExpiresAt: Date;
+  institution?: SessionInstitution | null;
+}
+
+export interface SwitchInstitutionResult {
+  accessToken: string;
+  tokenType: 'Bearer';
+  expiresIn: number;
+  institution: InstitutionSummary;
+  role: string;
+  scopes: Record<string, string>;
+}
+
+export interface MyInstitution {
+  id: string;
+  name: string;
+  slug: string;
+  timezone: string;
+  plan: string;
+  requireAdmin2fa: boolean;
+  role: string;
+  status: string;
+  branchScope: string[] | null;
+}
+
+interface InstitutionContext {
+  institution: InstitutionSummary;
+  role: string;
+  scopes: Record<string, string>;
 }
 
 export type AuthOutcome =
@@ -186,6 +255,20 @@ export class AuthService {
       throw new UnauthorizedException('Google account email is not verified');
     }
     let user = await this.findByEmail(profile.email);
+    if (user) {
+      const memberships = await this.listMyInstitutions(user.id);
+      const activeRoles = memberships
+        .filter((membership) => membership.status === 'active')
+        .map((membership) => membership.role);
+      if (!googleLoginAllowedForRoles(activeRoles)) {
+        throw new ForbiddenException({
+          title: 'Forbidden',
+          detail:
+            'Google sign-in is available to staff and students. Parents/guardians should sign in with their phone number.',
+          code: 'google_role_not_allowed',
+        });
+      }
+    }
     if (!user) {
       const id = randomUUID();
       try {
@@ -229,13 +312,38 @@ export class AuthService {
       throw new UnauthorizedException('Account no longer exists');
     }
 
+    // Re-evaluate the active institution on every refresh: if the membership was
+    // removed or a mandatory-2FA policy now applies, fall back to an unscoped token
+    // instead of carrying stale institution privileges (FR-1.3, FR-1.4).
+    let context: InstitutionContext | null = null;
+    if (rotated.activeInstitutionId) {
+      try {
+        context = await this.loadInstitutionContext(user.id, rotated.activeInstitutionId);
+      } catch {
+        context = null;
+      }
+    }
+
     return {
-      accessToken: this.tokens.signAccessToken({ userId: user.id }),
+      accessToken: this.tokens.signAccessToken({
+        userId: user.id,
+        institutionId: context?.institution.id,
+        role: context?.role,
+        scopes: context?.scopes,
+      }),
       tokenType: 'Bearer',
       expiresIn: ACCESS_TOKEN_TTL_SECONDS,
       user: toPublicUser(user),
       refreshToken: rotated.token,
       refreshExpiresAt: rotated.expiresAt,
+      institution: context
+        ? {
+            id: context.institution.id,
+            name: context.institution.name,
+            slug: context.institution.slug,
+            role: context.role,
+          }
+        : null,
     };
   }
 
@@ -243,6 +351,163 @@ export class AuthService {
     if (rawToken) {
       await this.refreshTokens.revokeFamily(rawToken);
     }
+  }
+
+  // --- Institution switching (FR-1.4) --------------------------------------------------
+
+  /**
+   * Issues a new access token carrying `inst`, `role` and resolved `scopes` for
+   * the requested institution. When the refresh cookie is present the active
+   * institution is persisted on the refresh token so rotation keeps the claim.
+   */
+  async switchInstitution(
+    userId: string,
+    institutionId: string,
+    rawRefreshToken?: string,
+  ): Promise<SwitchInstitutionResult> {
+    const user = await this.findUserById(userId);
+    if (!user) throw new UnauthorizedException('Account no longer exists');
+
+    const context = await this.loadInstitutionContext(user.id, institutionId, true);
+    if (!context) {
+      throw new ForbiddenException({
+        title: 'Forbidden',
+        detail: 'You do not have an active membership in this institution.',
+        code: 'not_a_member',
+      });
+    }
+    if (rawRefreshToken) {
+      await this.refreshTokens.setActiveInstitution(rawRefreshToken, userId, institutionId);
+    }
+    const accessToken = this.tokens.signAccessToken({
+      userId: user.id,
+      institutionId: context.institution.id,
+      role: context.role,
+      scopes: context.scopes,
+    });
+    return {
+      accessToken,
+      tokenType: 'Bearer',
+      expiresIn: ACCESS_TOKEN_TTL_SECONDS,
+      institution: context.institution,
+      role: context.role,
+      scopes: context.scopes,
+    };
+  }
+
+  async listMyInstitutions(userId: string): Promise<MyInstitution[]> {
+    const result = await this.db.withContext(undefined, userId, (tx) =>
+      tx.execute(sql`select * from auth_list_my_institutions()`),
+    );
+    return result.rows.map((row) => ({
+      id: String(row.institution_id),
+      name: String(row.institution_name),
+      slug: String(row.institution_slug),
+      timezone: String(row.institution_timezone),
+      plan: String(row.institution_plan),
+      requireAdmin2fa: Boolean(row.require_admin_2fa),
+      role: String(row.role_key),
+      status: String(row.membership_status),
+      branchScope: Array.isArray(row.branch_scope) ? (row.branch_scope as string[]) : null,
+    }));
+  }
+
+  /**
+   * Resolves active membership, role, permission scopes and the mandatory-2FA
+   * policy. When `strictPolicy` is true a violated 2FA policy throws 403 with
+   * code `two_factor_required`; on refresh it returns null (unscoped token).
+   */
+  private async loadInstitutionContext(
+    userId: string,
+    institutionId: string,
+    strictPolicy = false,
+  ): Promise<InstitutionContext | null> {
+    const loaded = await this.db.withContext(institutionId, userId, async (tx) => {
+      const rows = await tx
+        .select({
+          membershipId: memberships.id,
+          membershipStatus: memberships.status,
+          roleId: memberships.roleId,
+          roleKey: roles.key,
+          institutionId: institutions.id,
+          institutionName: institutions.name,
+          institutionSlug: institutions.slug,
+          institutionTimezone: institutions.timezone,
+          institutionPlan: institutions.plan,
+          requireAdmin2fa: institutions.requireAdmin2fa,
+        })
+        .from(memberships)
+        .innerJoin(roles, eq(roles.id, memberships.roleId))
+        .innerJoin(institutions, eq(institutions.id, memberships.institutionId))
+        .where(
+          and(eq(memberships.institutionId, institutionId), eq(memberships.userId, userId)),
+        )
+        .limit(1);
+      const row = rows[0];
+      if (!row) return null;
+      if (row.membershipStatus !== 'active') {
+        return { inactive: true as const };
+      }
+      const grants = await tx
+        .select({
+          permissionKey: rolePermissions.permissionKey,
+          scope: rolePermissions.scope,
+        })
+        .from(rolePermissions)
+        .where(eq(rolePermissions.roleId, row.roleId));
+      const scopes: Record<string, string> = {};
+      for (const grant of grants) scopes[grant.permissionKey] = grant.scope;
+      return {
+        institution: {
+          id: row.institutionId,
+          name: row.institutionName,
+          slug: row.institutionSlug,
+          timezone: row.institutionTimezone,
+          plan: row.institutionPlan,
+          requireAdmin2fa: row.requireAdmin2fa,
+        },
+        role: row.roleKey,
+        scopes,
+      };
+    });
+
+    if (!loaded) {
+      if (strictPolicy) {
+        throw new ForbiddenException({
+          title: 'Forbidden',
+          detail: 'You do not have an active membership in this institution.',
+          code: 'not_a_member',
+        });
+      }
+      return null;
+    }
+    if ('inactive' in loaded) {
+      if (strictPolicy) {
+        throw new ForbiddenException({
+          title: 'Forbidden',
+          detail: 'Your membership in this institution is not active.',
+          code: 'membership_inactive',
+        });
+      }
+      return null;
+    }
+
+    if (
+      loaded.institution.requireAdmin2fa &&
+      ADMIN_2FA_ROLES.has(loaded.role) &&
+      !(await this.totp.isEnabled(userId))
+    ) {
+      if (strictPolicy) {
+        throw new ForbiddenException({
+          title: 'Forbidden',
+          detail:
+            'Two-factor authentication is required for this role in this institution. Enable 2FA and try again.',
+          code: 'two_factor_required',
+        });
+      }
+      return null;
+    }
+    return loaded;
   }
 
   // --- Profile & TOTP management (authenticated) ---------------------------------------

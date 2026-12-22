@@ -37,6 +37,20 @@ describe('CryptoService', () => {
     expect(otherPepper.hashOneTimeCode('+8801712345678', 'login', '123456')).not.toBe(base);
   });
 
+  it('hashes guardian link codes canonically (uppercase, no separators) and globally peppered', () => {
+    const crypto = makeCrypto();
+    const hash = crypto.hashGuardianLinkCode('abcd-efgh');
+    expect(hash).toMatch(/^[0-9a-f]{64}$/);
+    expect(crypto.hashGuardianLinkCode('ABCD EFGH')).toBe(hash);
+    expect(crypto.hashGuardianLinkCode('ABCD-EFGI')).not.toBe(hash);
+
+    const otherPepper = makeCrypto({ OTP_HASH_SECRET: 'another-otp-secret-of-32-plus-chars' });
+    expect(otherPepper.hashGuardianLinkCode('ABCD-EFGH')).not.toBe(hash);
+    expect(crypto.hashGuardianLinkCode('ABCD-EFGH')).not.toBe(
+      crypto.hashOneTimeCode('ABCD-EFGH', 'guardian_link_code', ''),
+    );
+  });
+
   it('encrypts and decrypts secrets with AES-256-GCM', () => {
     const crypto = makeCrypto();
     const secret = 'JBSWY3DPEHPK3PXP';

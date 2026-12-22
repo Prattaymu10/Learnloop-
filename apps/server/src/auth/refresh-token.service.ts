@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { refreshTokens } from '@learnloop/db';
-import { sql } from 'drizzle-orm';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 import type { CookieOptions } from 'express';
 import type { Env } from '../config/env';
 import { DatabaseService } from '../database/database.service';
@@ -18,7 +18,13 @@ export interface IssuedRefreshToken {
 }
 
 export type RotateResult =
-  | { status: 'ok'; userId: string; token: string; expiresAt: Date }
+  | {
+      status: 'ok';
+      userId: string;
+      token: string;
+      expiresAt: Date;
+      activeInstitutionId: string | null;
+    }
   | { status: 'invalid' | 'expired' | 'reuse' };
 
 /**
@@ -43,7 +49,11 @@ export class RefreshTokenService {
   }
 
   /** Starts a new token family (login / signup / OTP / Google). */
-  async issue(userId: string, meta: ClientMeta): Promise<IssuedRefreshToken> {
+  async issue(
+    userId: string,
+    meta: ClientMeta,
+    activeInstitutionId?: string,
+  ): Promise<IssuedRefreshToken> {
     const familyId = randomUUID();
     const { token, tokenHash } = this.tokens.generateRefreshToken();
     const expiresAt = new Date(Date.now() + this.ttlDays * 86_400_000);
@@ -54,12 +64,38 @@ export class RefreshTokenService {
         familyId,
         tokenHash,
         expiresAt,
+        activeInstitutionId: activeInstitutionId ?? null,
         userAgent: meta.userAgent?.slice(0, 512) ?? null,
         ip: meta.ip ?? null,
       });
     });
 
     return { token, expiresAt };
+  }
+
+  /**
+   * Remembers the active institution on the caller's current refresh token so
+   * subsequent refreshes keep the `inst` claim (FR-1.4). Only the token matching
+   * the cookie hash, belonging to the user and still unrotated/unrevoked changes.
+   */
+  async setActiveInstitution(
+    rawToken: string,
+    userId: string,
+    institutionId: string,
+  ): Promise<void> {
+    await this.db.withUser(userId, (tx) =>
+      tx
+        .update(refreshTokens)
+        .set({ activeInstitutionId: institutionId })
+        .where(
+          and(
+            eq(refreshTokens.tokenHash, this.tokens.hashToken(rawToken)),
+            eq(refreshTokens.userId, userId),
+            isNull(refreshTokens.revokedAt),
+            isNull(refreshTokens.rotatedAt),
+          ),
+        ),
+    );
   }
 
   async rotate(rawToken: string, meta: ClientMeta): Promise<RotateResult> {
@@ -89,7 +125,16 @@ export class RefreshTokenService {
 
     const status = result.status;
     if (status === 'ok' && typeof result.user_id === 'string') {
-      return { status: 'ok', userId: result.user_id, token, expiresAt };
+      return {
+        status: 'ok',
+        userId: result.user_id,
+        token,
+        expiresAt,
+        activeInstitutionId:
+          typeof result.active_institution_id === 'string'
+            ? result.active_institution_id
+            : null,
+      };
     }
     if (status === 'reuse') {
       this.logger.warn('Refresh token reuse detected; token family revoked');

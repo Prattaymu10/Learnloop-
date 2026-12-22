@@ -108,7 +108,7 @@ added later when the matching module needs them.
 > The local MinIO service uses `elestio/minio` because upstream `minio/minio` / `minio/mc`
 > images are no longer on Docker Hub — see `docs/adr/0002-minio-image.md`.
 
-## Current status — Phase 0 complete; Phase 1 Steps 1–2 (RLS baseline, auth core) complete
+## Current status — Phase 0 complete; Phase 1 Steps 1–3 (RLS baseline, auth core, institutions & onboarding) complete
 
 - [x] pnpm + Turborepo monorepo with `apps/*` and `packages/*`
 - [x] `infra/docker-compose.yml` — core services + optional profiles (docs, scan, ai, rtc, observability)
@@ -122,6 +122,7 @@ added later when the matching module needs them.
 - [x] Phase 1 Step 1 — RLS baseline: `learnloop_app` runtime role (no superuser/BYPASSRLS), fail-closed policies + `FORCE ROW LEVEL SECURITY` on all 18 tenant/auth tables, `pnpm db:verify-rls` (18 checks), Nest `DatabaseService` (`withTenant`/`withUser`/`transaction`) + `nestjs-cls` correlation context, `/health/ready` pings Postgres + Redis, auth tables (`refresh_tokens`, `otp_codes`, `totp_secrets`, `guardian_invites`) — see `docs/adr/0003-rls-baseline-and-auth-tables.md`
 
 - [x] Phase 1 Step 2 — Auth core: email+password signup (Argon2id), phone OTP signup/login (HMAC-hashed, 5-min expiry, 5 attempts, Redis rate limits), 15-min JWT access tokens, rotating opaque refresh tokens (SHA-256 stored, httpOnly SameSite=Strict cookie, family reuse detection), TOTP 2FA (AES-256-GCM secret, login challenge flow), Google OIDC (PKCE + JWKS, 503 until configured), RFC 9457 problem+json errors — see `docs/adr/0004-auth-core.md`
+- [x] Phase 1 Step 3 — Institutions & onboarding: institution bootstrap with default branch and seeded system roles/permissions, branches, institution switching (`inst`/`role`/`scopes` claims, active institution persisted on the refresh token), mandatory admin 2FA enforcement + Google staff/student restriction, guardian linking via per-student HMAC link codes or SMS invites with many-to-many guardian↔child links and parent child switcher, bulk CSV/XLSX student onboarding as a BullMQ `io` job (idempotent re-upload, downloadable per-row error report) — see `docs/adr/0005-institutions-onboarding.md`
 
 Runtime connects as `learnloop_app` via `DATABASE_URL`; migrations/seeds use `DATABASE_ADMIN_URL`.
 Copy `.env.example` to `.env` before running anything. `pnpm db:migrate` provisions the
@@ -131,13 +132,24 @@ validation refuses placeholder secrets, the dev `DATABASE_URL` and non-https `WE
 Verification scripts (need Postgres + Redis running):
 
 ```powershell
-pnpm db:verify-rls                       # 18 RLS checks
+pnpm db:verify-rls                       # 22 RLS checks
 pnpm build; pnpm auth:verify             # 41 auth flow checks
+pnpm build; pnpm institutions:verify     # 89 institutions/guardian/onboarding checks (starts the real worker in-process)
 ```
 
-Auth endpoints live under `/api/v1/auth` (`signup`, `login`, `refresh`, `logout`, `me`,
-`otp/request`, `otp/verify`, `2fa/setup|enable|disable|verify`, `google`,
-`google/callback`); see Swagger at http://localhost:4000/docs.
+Endpoints added in Step 3 (all under `/api/v1`, RFC 9457 errors, Swagger at
+http://localhost:4000/docs):
 
-**Next:** Phase 1 Step 3 — Institutions & onboarding (institution creation, branches, institution switching, system-role seeding, guardian linking, CSV/Excel onboarding).
+- `auth/switch-institution` — exchange the session for a tenant-scoped access token.
+- `institutions` (`GET`), `institutions/current` (`GET`/`PATCH`), `institutions/current/branches`
+  (`GET`/`POST`), `institutions/current/members` (`GET`).
+- `guardians/link-code` (`POST`), `guardians/link` (`POST`), `guardians/invites` (`POST`),
+  `guardians/invites/accept` (`POST`), `guardians/children` (`GET`), `guardians/links` (`GET`).
+- `onboarding/students` (`POST` multipart `file` `.csv`/`.xlsx`), `onboarding/jobs/:jobId` (`GET`),
+  `onboarding/jobs/:jobId/report` (`GET` error CSV).
+
+Bulk onboarding jobs are processed by the worker process (`pnpm dev:worker`, BullMQ queue `io`);
+run it alongside the API when exercising onboarding outside the verification script.
+
+**Next:** Phase 1 Step 4 — Permissions & ABAC (`@RequirePermission` guard, Redis permission cache, `PolicyService`, Drizzle visibility fragments).
 Step-by-step detail lives in [`docs/ROADMAP.md`](docs/ROADMAP.md).

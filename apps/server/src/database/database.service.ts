@@ -42,6 +42,19 @@ export class DatabaseService implements OnModuleDestroy {
     return this.run(this.context('institutionId'), userId, fn);
   }
 
+  /**
+   * Explicit scope for both GUCs. Used when a request is authenticated but has no
+   * active institution yet (institution switching, guardian linking) and by the
+   * BullMQ worker where there is no CLS request context.
+   */
+  withContext<T>(
+    institutionId: string | undefined,
+    userId: string | undefined,
+    fn: (tx: DatabaseTransaction) => Promise<T>,
+  ): Promise<T> {
+    return this.run(institutionId, userId, fn);
+  }
+
   /** Readiness check: can we run a trivial query on the pooled connection? */
   async ping(): Promise<boolean> {
     try {

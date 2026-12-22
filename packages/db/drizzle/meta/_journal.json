@@ -50,6 +50,13 @@
       "when": 1797970520888,
       "tag": "0006_auth_functions",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797971303408,
+      "tag": "0007_institutions_onboarding",
+      "breakpoints": true
     }
   ]
 }

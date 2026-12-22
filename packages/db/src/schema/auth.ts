@@ -34,6 +34,10 @@ export const refreshTokens = pgTable(
     familyId: uuid('family_id').notNull(),
     tokenHash: text('token_hash').notNull(),
     expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    /** Active institution carried into access tokens on refresh (FR-1.4). */
+    activeInstitutionId: uuid('active_institution_id').references(() => institutions.id, {
+      onDelete: 'set null',
+    }),
     rotatedAt: timestamp('rotated_at', { withTimezone: true }),
     revokedAt: timestamp('revoked_at', { withTimezone: true }),
     replacedById: uuid('replaced_by_id').references((): AnyPgColumn => refreshTokens.id, {

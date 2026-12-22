@@ -100,6 +100,11 @@ async function main(): Promise<void> {
       `insert into courses (id, institution_id, code, title) values ($1, $2, 'C1', 'Course A'), ($3, $4, 'C1', 'Course B')`,
       [courseA, instA, courseB, instB],
     );
+    await admin.query(
+      `insert into student_link_codes (institution_id, student_user_id, code_hash, expires_at)
+       values ($1, $2, $3, now() + interval '1 day'), ($4, $5, $6, now() + interval '1 day')`,
+      [instA, userA, `link-hash-a-${suffix}`, instB, userB, `link-hash-b-${suffix}`],
+    );
 
     console.log('\nRLS verification as learnloop_app:');
 
@@ -110,6 +115,8 @@ async function main(): Promise<void> {
     check('no context: courses returns 0 rows', noneCourses.rowCount === 0, noneCourses.rows);
     const noneUsers = await asApp({}, (c) => c.query('select id from users'));
     check('no context: users returns 0 rows', noneUsers.rowCount === 0, noneUsers.rows);
+    const noneLinkCodes = await asApp({}, (c) => c.query('select id from student_link_codes'));
+    check('no context: student_link_codes returns 0 rows', noneLinkCodes.rowCount === 0, noneLinkCodes.rows);
 
     // --- 2. Tenant A sees only A ----------------------------------------------
     await asApp({ institutionId: instA }, async (c) => {
@@ -125,6 +132,8 @@ async function main(): Promise<void> {
       check('context A: memberships sees only A', members.rows.length === 1 && members.rows[0].user_id === userA, members.rows);
       const users = await c.query('select id from users');
       check('context A: users sees only A member', users.rows.length === 1 && users.rows[0].id === userA, users.rows);
+      const linkCodes = await c.query('select institution_id, code_hash from student_link_codes');
+      check('context A: student_link_codes sees only A', linkCodes.rows.length === 1 && linkCodes.rows[0].institution_id === instA, linkCodes.rows);
     });
 
     // --- 3. Tenant B sees only B ----------------------------------------------
@@ -135,6 +144,8 @@ async function main(): Promise<void> {
       check('context B: role_permissions sees only B grants (none)', grants.rows.length === 0, grants.rows);
       const users = await c.query('select id from users');
       check('context B: users sees only B member', users.rows.length === 1 && users.rows[0].id === userB, users.rows);
+      const linkCodes = await c.query('select institution_id from student_link_codes');
+      check('context B: student_link_codes sees only B', linkCodes.rows.length === 1 && linkCodes.rows[0].institution_id === instB, linkCodes.rows);
     });
 
     // --- 4. Cross-tenant writes are rejected ------------------------------------
@@ -144,6 +155,17 @@ async function main(): Promise<void> {
       ),
     );
     check('context A: INSERT course into B is rejected by RLS', insertCode === '42501', insertCode);
+
+    const insertLinkCode = await expectRlsViolation(
+      asApp({ institutionId: instA }, (c) =>
+        c.query(
+          `insert into student_link_codes (institution_id, student_user_id, code_hash, expires_at)
+           values ($1, $2, $3, now() + interval '1 day')`,
+          [instB, userB, `link-hash-x-${suffix}`],
+        ),
+      ),
+    );
+    check('context A: INSERT student link code into B is rejected by RLS', insertLinkCode === '42501', insertLinkCode);
 
     const updateResult = await asApp({ institutionId: instA }, (c) =>
       c.query(`update courses set title = 'Hacked' where id = $1`, [courseB]),

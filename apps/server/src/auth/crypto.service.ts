@@ -33,6 +33,18 @@ export class CryptoService {
       .digest('hex');
   }
 
+  /**
+   * Hash for a per-student guardian link code (FR-1.6). The code alone identifies
+   * the student row, so it is peppered globally and normalized (uppercase, no
+   * separators) before hashing.
+   */
+  hashGuardianLinkCode(code: string): string {
+    const normalized = code.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    return createHmac('sha256', this.otpHashSecret)
+      .update(`guardian_link_code:${normalized}`, 'utf8')
+      .digest('hex');
+  }
+
   /** Returns `v1.<iv>.<tag>.<ciphertext>` (base64url parts). */
   encryptSecret(plaintext: string): string {
     const iv = randomBytes(12);

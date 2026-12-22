@@ -61,13 +61,23 @@ permission + ABAC checks backed by Postgres RLS.
      email verification/password reset are follow-ups (OTP `devCode` is dev-only).
    - Public-repo hardening: role password provisioned from `APP_DB_PASSWORD` (not in migration);
      `validateEnv()` refuses placeholder/short secrets and dev `DATABASE_URL` in production.
-3. **Institutions & onboarding (FR-1.4–1.6)**
-   - Institution creation (owner bootstrap), branches, institution switching (active `inst` claim
-     via token exchange).
-   - Seed system roles + permissions per institution from `@learnloop/shared` defaults.
-   - Guardian linking by per-student link code or SMS invite; many-to-many guardian↔child.
-   - Bulk CSV/Excel onboarding as a BullMQ `io` job: creates accounts, enrollments, guardian
+3. **Institutions & onboarding (FR-1.4–1.6)** — DONE (2026-12-23, ADR-0005)
+   - [x] Institution creation (owner bootstrap + default branch), branches, institution switching
+     (active `inst`/`role`/`scopes` claims via token exchange; active institution persisted on
+     the refresh token and re-evaluated on rotation).
+   - [x] Seed system roles + permissions per institution from `@learnloop/shared` defaults.
+   - [x] Mandatory admin 2FA: switch-institution and enabling `require_admin_2fa` enforce
+     confirmed TOTP for owner/admin/accountant; refresh drops privileges when policy is violated.
+     Google login restricted to staff/students (parents use phone OTP).
+   - [x] Guardian linking by per-student link code (HMAC-stored) or SMS invite (hashed code,
+     7-day TTL); many-to-many guardian↔child; child switcher for parents.
+   - [x] Bulk CSV/Excel onboarding as a BullMQ `io` job: creates accounts, enrollments, guardian
      invites; idempotent on re-upload; downloadable per-row error report.
+   - Verified: 55 server unit tests in 11 files; `pnpm db:verify-rls` → 22 checks;
+     `pnpm auth:verify` → 41 checks; `pnpm institutions:verify` → 89 checks (API + real
+     `WorkerModule`/BullMQ `io` worker, CSV and `.xlsx`). Migrations `0000`–`0007`.
+     SMS/email delivery provider, credential distribution for onboarded students and the
+     Step 4 permission/ABAC guard are follow-ups.
 4. **Permissions & ABAC (FR-1.7–1.10)**
    - `@RequirePermission('submission:grade')` decorator + global guard.
    - Redis cache of resolved permissions per `(user, institution)` with pub/sub invalidation.
