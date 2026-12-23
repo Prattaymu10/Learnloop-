@@ -169,10 +169,15 @@ product endpoints arrive in Phases 4/5/7:
   permission + policy checks without breaking the 89-check flow (denials now report
   `permission_denied`).
 - **Deliberate gaps / follow-ups:**
-  - No grade/exam/report-card product endpoints yet; Step 7's "parent guessing another
+  - ~~No grade/exam/report-card product endpoints yet; Step 7's "parent guessing another
     student's report-card gets 404" and email-grade flows will be verified when those
     endpoints exist (the visibility fragments/policy rules already fail closed for
-    unpublished/unguarded grades).
+    unpublished/unguarded grades).~~ **Resolved in Step 7:** the minimal
+    `GET /grades/report-cards/:studentUserId` read endpoint now routes through
+    `@RequirePermission('grade:view')` and `visibleGradesWhere`, returns
+    `404 report_card_not_found` for invisible/unpublished targets, and is covered by
+    `pnpm acceptance:verify`; see ADR-0009. Full report-card generation/PDF/email flows
+    remain with the later grading phases.
   - `GET /guardians/links` uses a grant-level `user:invite` check; per-link row filtering
     for teachers is not implemented yet (the endpoint lists institution links for
     owner/admin/teacher).

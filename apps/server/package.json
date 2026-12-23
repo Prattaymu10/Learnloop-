@@ -16,6 +16,7 @@
     "verify:institutions": "node dist/institutions/verify-institutions.js",
     "verify:permissions": "node dist/permissions/verify-permissions.js",
     "verify:privacy": "node dist/privacy/verify-privacy.js",
+    "verify:acceptance": "node dist/acceptance/verify-acceptance.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run"
   },

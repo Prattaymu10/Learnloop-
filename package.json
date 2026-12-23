@@ -26,6 +26,7 @@
     "institutions:verify": "pnpm --filter @learnloop/server verify:institutions",
     "permissions:verify": "pnpm --filter @learnloop/server verify:permissions",
     "privacy:verify": "pnpm --filter @learnloop/server verify:privacy",
+    "acceptance:verify": "pnpm --filter @learnloop/server verify:acceptance",
     "infra:up": "docker compose -f infra/docker-compose.yml up -d",
     "infra:down": "docker compose -f infra/docker-compose.yml down",
     "infra:logs": "docker compose -f infra/docker-compose.yml logs -f --tail=100"

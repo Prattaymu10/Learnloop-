@@ -139,13 +139,38 @@ permission + ABAC checks backed by Postgres RLS.
      server; existing API suites still green: `db:verify-rls` 22, `auth:verify` 41,
      `institutions:verify` 89, `permissions:verify` 57, `privacy:verify` 54 (including the
      new `/auth/me` `platformAdmin` flag assertion).
-7. **Tests / acceptance**
-   - Unit tests for every `PolicyService` rule and permission matrix combination.
-   - Table-driven test over every endpoint × role × time condition.
-   - A parent guessing another student's report-card ID gets **404**.
-   - Unpublished grades return nothing to students/parents.
-   - RLS test: a query without `app.institution_id` sees zero rows.
-   - ADR: request context + RLS strategy.
+7. **Tests / acceptance** — DONE (2026-12-23, ADR-0009)
+   - [x] Unit tests for every `PolicyService` rule and permission matrix combination:
+     explicit 8-role × 16-permission matrix table (128 asserted cells) in
+     `packages/shared/src/permissions.test.ts`; 54 pure `evaluatePolicy` tests covering
+     every scope, branch gate, target, publication date and exam-window edge; SQL fragment
+     visibility tests.
+   - [x] Table-driven acceptance verification (`pnpm acceptance:verify`) over every Phase 1
+     endpoint × role (anonymous, platform admin, owner, admin, branch-scoped admin, teacher,
+     TA, two students, parent, accountant) plus report-card publication time-condition
+     tables (draft, future, published, newly published, republished, hidden again) and
+     RFC 9457 error shape.
+   - [x] Minimal `GET /api/v1/grades/report-cards/:studentUserId` endpoint guarded by
+     `@RequirePermission('grade:view')` + `visibleGradesWhere` inside the tenant RLS
+     transaction; a parent (or student) guessing another student's report-card ID gets
+     **404 `report_card_not_found`** (same as random/malformed IDs).
+   - [x] Unpublished/future grades return nothing to students and parents (404, no grade
+     rows); staff scopes still see drafts in their own sections. Accepts Step 7's
+     "unpublished grades return nothing" through the real HTTP stack.
+   - [x] RLS verification: querying every tenant/auth table as `learnloop_app` without
+     `app.institution_id` (and with a wrong institution id) sees zero rows, while the admin
+     connection sees the same fixture rows and a valid tenant context sees only its rows;
+     plus `db:verify-rls` 22 checks, permissions-verify DB rule checks (inactive enrollment,
+     branch scope via `studentUserId`, tutor lock before/at/after exam window, revoked
+     guardian links, invalid `now`, unknown scopes).
+   - [x] ADR-0009: request context + RLS strategy (CLS, guard binding, transaction-local
+     GUCs, `learnloop_app` `NOBYPASSRLS`, fail-closed policies, append-only audit, worker/
+     socket rules, report-card 404 contract).
+   - Verified: 274 unit tests (125 server in 15 files + 140 shared + 9 db visibility);
+     `pnpm build` (5 tasks), `pnpm typecheck` (7 tasks), `pnpm test` (274 tests);
+     `pnpm db:verify-rls` → 22 checks; `pnpm auth:verify` → 41 checks;
+     `pnpm institutions:verify` → 89 checks; `pnpm permissions:verify` → 64 checks;
+     `pnpm privacy:verify` → 54 checks; `pnpm acceptance:verify` → 711 checks.
 
 ---
 

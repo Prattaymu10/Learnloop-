@@ -55,6 +55,9 @@ export function evaluatePolicy(
   now: Date,
   facts: PolicyFacts,
 ): PolicyDecision {
+  if (!(now instanceof Date) || Number.isNaN(now.getTime())) {
+    throw new Error('evaluatePolicy requires a valid Date for `now`');
+  }
   if (!scope) return { allowed: false, reason: 'permission_missing' };
   if (!facts.branchAllowed) return { allowed: false, reason: 'branch_scope', scope };
 

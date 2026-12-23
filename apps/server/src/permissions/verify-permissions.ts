@@ -861,6 +861,101 @@ async function main(): Promise<void> {
       branchOtherSection,
     );
 
+    const beforeExam = new Date(examStarts.getTime() - 1);
+    const atExamStart = examStarts;
+    const justBeforeExamEnd = new Date(examEnds.getTime() - 1);
+    const atExamEnd = examEnds;
+    const tutorBefore = await evaluate(
+      student1Subject,
+      'ai:tutor',
+      { type: 'tutor', sectionId: s1 },
+      beforeExam,
+    );
+    const tutorAtStart = await evaluate(
+      student1Subject,
+      'ai:tutor',
+      { type: 'tutor', sectionId: s1 },
+      atExamStart,
+    );
+    const tutorJustBeforeEnd = await evaluate(
+      student1Subject,
+      'ai:tutor',
+      { type: 'tutor', sectionId: s1 },
+      justBeforeExamEnd,
+    );
+    const tutorAtEnd = await evaluate(
+      student1Subject,
+      'ai:tutor',
+      { type: 'tutor', sectionId: s1 },
+      atExamEnd,
+    );
+    check(
+      'PolicyService time rule: AI tutor lock covers only [startsAt, endsAt)',
+      tutorBefore.allowed &&
+        !tutorAtStart.allowed &&
+        tutorAtStart.reason === 'tutor_locked_exam' &&
+        !tutorJustBeforeEnd.allowed &&
+        tutorJustBeforeEnd.reason === 'tutor_locked_exam' &&
+        tutorAtEnd.allowed,
+      { tutorBefore, tutorAtStart, tutorJustBeforeEnd, tutorAtEnd },
+    );
+
+    const branchFeeOwn = await evaluate(branchAdminSubject, 'fee:view', {
+      type: 'fee',
+      studentUserId: student1.userId,
+    });
+    const branchFeeOther = await evaluate(branchAdminSubject, 'fee:view', {
+      type: 'fee',
+      studentUserId: student2.userId,
+    });
+    check(
+      'PolicyService branch scope: studentUserId resources resolve the student branch through active enrollments',
+      branchFeeOwn.allowed &&
+        !branchFeeOther.allowed &&
+        branchFeeOther.reason === 'branch_scope',
+      { branchFeeOwn, branchFeeOther },
+    );
+
+    const parentRevokedAttendance = await evaluate(parentSubject, 'attendance:view', {
+      type: 'attendance',
+      studentUserId: student2.userId,
+    });
+    check(
+      'PolicyService guardian rule: a revoked guardian link is denied as guardian_link_missing',
+      !parentRevokedAttendance.allowed &&
+        parentRevokedAttendance.reason === 'guardian_link_missing',
+      parentRevokedAttendance,
+    );
+
+    const unknownScopeSubject: PolicySubject = {
+      ...ownerSubject,
+      scopes: { ...ownerSubject.scopes, 'content:view': 'mystery_scope' },
+    };
+    const unknownScopeDecision = await evaluate(unknownScopeSubject, 'content:view', {
+      type: 'section',
+      sectionId: s1,
+    });
+    check(
+      'PolicyService rejects unknown scopes with unknown_scope',
+      !unknownScopeDecision.allowed &&
+        unknownScopeDecision.reason === 'unknown_scope' &&
+        unknownScopeDecision.scope === 'mystery_scope',
+      unknownScopeDecision,
+    );
+
+    let invalidNowRejected = false;
+    try {
+      await evaluate(
+        student1Subject,
+        'content:view',
+        { type: 'section', sectionId: s1 },
+        new Date('not-a-date'),
+      );
+    } catch (error) {
+      invalidNowRejected = error instanceof Error && /valid Date/.test(error.message);
+    }
+    check('PolicyService rejects an invalid `now` Date', invalidNowRejected);
+
     // --- 5. visibleSectionsWhere / visibleGradesWhere SQL fragments ------------------
     async function visibleSectionIds(subject: PolicySubject): Promise<string[]> {
       const rows = await db.withContext(instA, subject.userId, (tx) =>
@@ -930,6 +1025,59 @@ async function main(): Promise<void> {
         (await db.withContext(instA, owner.userId, (tx) =>
           tx.select({ id: exams.id }).from(exams),
         )).length === 1,
+    );
+
+    // --- 5b. Inactive enrollment revokes student ABAC and SQL visibility --------------
+    await adminDb.pool.query(
+      `update enrollments set status = 'inactive' where section_id = $1 and student_user_id = $2`,
+      [s1, student1.userId],
+    );
+    try {
+      const inactiveContent = await evaluate(student1Subject, 'content:view', {
+        type: 'section',
+        sectionId: s1,
+      });
+      const inactiveExam = await evaluate(
+        student1Subject,
+        'exam:take',
+        windowResource,
+        now,
+      );
+      const inactiveTutor = await evaluate(
+        student1Subject,
+        'ai:tutor',
+        { type: 'tutor', sectionId: s1 },
+        beforeExam,
+      );
+      const inactiveSelfQr = await evaluate(student1Subject, 'attendance:mark', {
+        type: 'attendance',
+        studentUserId: student1.userId,
+        sectionId: s1,
+      });
+      const inactiveSections = await visibleSectionIds(student1Subject);
+      check(
+        'inactive enrollment revokes student policies and visibleSectionsWhere rows',
+        !inactiveContent.allowed &&
+          inactiveContent.reason === 'not_enrolled' &&
+          !inactiveExam.allowed &&
+          inactiveExam.reason === 'not_enrolled' &&
+          !inactiveTutor.allowed &&
+          inactiveTutor.reason === 'not_enrolled' &&
+          !inactiveSelfQr.allowed &&
+          inactiveSelfQr.reason === 'not_enrolled' &&
+          inactiveSections.length === 0,
+        { inactiveContent, inactiveExam, inactiveTutor, inactiveSelfQr, inactiveSections },
+      );
+    } finally {
+      await adminDb.pool.query(
+        `update enrollments set status = 'active' where section_id = $1 and student_user_id = $2`,
+        [s1, student1.userId],
+      );
+    }
+    check(
+      'reactivating the enrollment restores student policy and section visibility',
+      (await boolCan(student1Subject, 'content:view', { type: 'section', sectionId: s1 })) &&
+        JSON.stringify(await visibleSectionIds(student1Subject)) === JSON.stringify([s1]),
     );
 
     // --- 6. Cache invalidation: direct invalidation and pub/sub ---------------------
