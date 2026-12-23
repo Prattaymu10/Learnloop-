@@ -33,7 +33,11 @@ export function ImpersonationBanner() {
     setSession(loadImpersonationSession())
     const onStorage = () => setSession(loadImpersonationSession())
     window.addEventListener('storage', onStorage)
-    return () => window.removeEventListener('storage', onStorage)
+    window.addEventListener('learnloop:impersonation-changed', onStorage)
+    return () => {
+      window.removeEventListener('storage', onStorage)
+      window.removeEventListener('learnloop:impersonation-changed', onStorage)
+    }
   }, [])
 
   useEffect(() => {
@@ -75,7 +79,7 @@ export function ImpersonationBanner() {
       clearImpersonationSession()
       setSession(null)
       setEnding(false)
-      window.location.assign('/')
+      window.location.assign('/app')
     }
   }, [ending, session])
 

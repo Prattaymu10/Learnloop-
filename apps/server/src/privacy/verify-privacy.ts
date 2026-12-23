@@ -684,7 +684,8 @@ async function main(): Promise<void> {
         meImpersonated.body?.impersonation?.reason === reason &&
         meImpersonated.body?.impersonation?.impersonator?.id === admin.userId &&
         meImpersonated.body?.impersonation?.impersonator?.fullName === 'Platform Admin' &&
-        meImpersonated.body?.impersonation?.impersonator?.email === admin.email,
+        meImpersonated.body?.impersonation?.impersonator?.email === admin.email &&
+        meImpersonated.body?.platformAdmin === false,
       meImpersonated.body,
     );
 

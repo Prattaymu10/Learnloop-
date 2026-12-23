@@ -1,5 +1,6 @@
 import { HeadContent, Scripts, createRootRoute } from '@tanstack/react-router'
 
+import { AuthProvider } from '../components/auth-provider'
 import { ImpersonationBanner } from '../components/impersonation-banner'
 import appCss from '../styles.css?url'
 
@@ -39,8 +40,10 @@ function RootDocument({ children }: { children: React.ReactNode }) {
         <HeadContent />
       </head>
       <body>
-        <ImpersonationBanner />
-        {children}
+        <AuthProvider>
+          <ImpersonationBanner />
+          {children}
+        </AuthProvider>
 
         <Scripts />
       </body>

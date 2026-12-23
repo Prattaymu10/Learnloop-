@@ -108,7 +108,7 @@ added later when the matching module needs them.
 > The local MinIO service uses `elestio/minio` because upstream `minio/minio` / `minio/mc`
 > images are no longer on Docker Hub — see `docs/adr/0002-minio-image.md`.
 
-## Current status — Phase 0 complete; Phase 1 Steps 1–5 (RLS baseline, auth core, institutions & onboarding, permissions & ABAC, operator access & privacy) complete
+## Current status — Phase 0 complete; Phase 1 Steps 1–6 (RLS baseline, auth core, institutions & onboarding, permissions & ABAC, operator access & privacy, web UI) complete
 
 - [x] pnpm + Turborepo monorepo with `apps/*` and `packages/*`
 - [x] `infra/docker-compose.yml` — core services + optional profiles (docs, scan, ai, rtc, observability)
@@ -125,6 +125,7 @@ added later when the matching module needs them.
 - [x] Phase 1 Step 3 — Institutions & onboarding: institution bootstrap with default branch and seeded system roles/permissions, branches, institution switching (`inst`/`role`/`scopes` claims, active institution persisted on the refresh token), mandatory admin 2FA enforcement + Google staff/student restriction, guardian linking via per-student HMAC link codes or SMS invites with many-to-many guardian↔child links and parent child switcher, bulk CSV/XLSX student onboarding as a BullMQ `io` job (idempotent re-upload, downloadable per-row error report) — see `docs/adr/0005-institutions-onboarding.md`
 - [x] Phase 1 Step 4 — Permissions & ABAC: `@RequirePermission` + global `PermissionsGuard` (replacing `@InstitutionRoles`), two-level Redis permission cache with pub/sub invalidation and DB fallback, `PolicyService.can(user, action, resource, now)` over section/TA assignment, enrollment, guardian links, branch scope and time rules (published grades, exam window, tutor lock), reusable `visibleSectionsWhere`/`visibleGradesWhere` SQL fragments, minimal `exams`/`grades` schema + RLS (migration `0008`) — see `docs/adr/0006-permissions-abac.md`
 - [x] Phase 1 Step 5 — Operator access, limits & privacy: audited super-admin impersonation (`impersonation_sessions`, append-only `audit_logs` with both identities, 30-minute bearer token with `impersonator.sub` + `isid`, server-side session validation for immediate revocation, `POST /operator/impersonate` + `/end`, persistent web `ImpersonationBanner` with countdown and exit), centralized Redis `RATE_LIMITS` policies (`RateLimitService.assertPolicy`, `@RateLimit` + `RateLimitGuard`) covering OTP/login/2FA/impersonation plus 30 tutor messages/hour and 60 chat messages/min for later modules, `date_of_birth` + guardian consent enforcement for under-18 accounts (`PATCH /auth/me` profile completion), and AI payload pseudonymization (`PII_PSEUDONYM_SECRET`, `pseudonymizeAiPayload`, `AiPrivacyService`) — see `docs/adr/0007-operator-privacy.md`
+- [x] Phase 1 Step 6 — Web UI: TanStack Start auth flows (`/login` with inline TOTP challenge, `/signup` with under-18 guardian consent, `/login/otp` request/verify with optional new-account details, `/auth/callback` Google landing), `AuthProvider` with `sessionStorage` access token + httpOnly refresh rotation + impersonation fallback and `problem+json` error mapping, protected `/app` shell with role-aware navigation from role/scopes (`buildNavigation`), institution switcher (`POST /auth/switch-institution`), dashboard membership picker + create-institution form, `/app/institution` (details/branches/add branch), `/app/members`, `/app/profile` (`PATCH /auth/me`), `/app/security` (TOTP setup/enable/disable), and `/app/operator` audited impersonation launch (saves the Step 5 session record and hard-navigates so the banner/provider pick it up); `GET /auth/me` now exposes `platformAdmin` for the shell — see `docs/adr/0008-web-ui.md`
 
 Runtime connects as `learnloop_app` via `DATABASE_URL`; migrations/seeds use `DATABASE_ADMIN_URL`.
 Copy `.env.example` to `.env` before running anything. `pnpm db:migrate` provisions the
@@ -168,5 +169,14 @@ Operator & privacy (Step 5, all under `/api/v1`):
 Bulk onboarding jobs are processed by the worker process (`pnpm dev:worker`, BullMQ queue `io`);
 run it alongside the API when exercising onboarding outside the verification script.
 
-**Next:** Phase 1 Step 6 — Web UI (login/signup, OTP flow, 2FA enrollment, institution switcher, role-aware navigation shell, impersonation launch flow).
+Web UI routes live in `apps/web/src/routes` (start `pnpm dev:web` alongside the API at
+http://localhost:4000; `VITE_API_URL` overrides the default `http://localhost:4000/api/v1`):
+
+- `/login`, `/login/otp`, `/signup`, `/auth/callback` — sign-in/signup/OTP/Google/2FA flows.
+- `/app` — dashboard, institution membership picker, create-institution form, account summary.
+- `/app/institution`, `/app/members`, `/app/profile`, `/app/security` — tenant, member, profile
+  and 2FA pages (navigation filtered by the caller's role/scopes).
+- `/app/operator` — platform-admin audited impersonation launch (30-minute target session).
+
+**Next:** Phase 1 Step 7 — Tests / acceptance (full permission-matrix and PolicyService rule tables, table-driven endpoint × role × time-condition acceptance, parent/student grade visibility 404 and unpublished-grade checks, dynamic RLS fail-closed checks, and request-context + RLS acceptance ADR).
 Step-by-step detail lives in [`docs/ROADMAP.md`](docs/ROADMAP.md).

@@ -578,6 +578,7 @@ export class AuthService {
   ): Promise<{
     user: PublicUser;
     twoFactorEnabled: boolean;
+    platformAdmin: boolean;
     claims: {
       institutionId: string | null;
       role: string | null;
@@ -636,6 +637,7 @@ export class AuthService {
     return {
       user: toPublicUser(user),
       twoFactorEnabled: await this.totp.isEnabled(userId),
+      platformAdmin: user.isPlatformAdmin,
       claims: {
         institutionId: claims.inst ?? null,
         role: claims.role ?? null,

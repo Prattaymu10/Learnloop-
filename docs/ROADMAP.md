@@ -128,8 +128,17 @@ permission + ABAC checks backed by Postgres RLS.
      `pnpm privacy:verify` → 54 checks (impersonation matrix, audit append-only, session
      revocation, rate limit, DOB/consent flows, AI pseudonymization, RLS fail-closed).
      Migrations `0000`–`0009`.
-6. **Web**
-   - Login/signup, OTP flow, 2FA enrollment, institution switcher, role-aware navigation shell.
+6. **Web** — DONE (2026-12-23, ADR-0008)
+   - [x] Login/signup (with under-18 guardian consent), phone OTP request/verify, Google
+     callback, 2FA challenge and TOTP enrollment/disablement, profile completion.
+   - [x] Dashboard with institution creation/membership picker, institution switcher,
+     institution/branches page, members table, role-aware navigation shell derived from
+     role/scopes, and audited platform-admin impersonation launch/exit flow.
+   - Verified: `pnpm build` (5 tasks), `pnpm typecheck` (7 tasks), `pnpm test` (104 tests);
+     SSR smoke check for `/`, `/login`, `/signup`, `/login/otp`, `/app` with API + preview
+     server; existing API suites still green: `db:verify-rls` 22, `auth:verify` 41,
+     `institutions:verify` 89, `permissions:verify` 57, `privacy:verify` 54 (including the
+     new `/auth/me` `platformAdmin` flag assertion).
 7. **Tests / acceptance**
    - Unit tests for every `PolicyService` rule and permission matrix combination.
    - Table-driven test over every endpoint × role × time condition.

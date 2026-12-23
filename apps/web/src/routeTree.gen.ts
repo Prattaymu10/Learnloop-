@@ -10,33 +10,167 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as SignupRouteImport } from './routes/signup'
+import { Route as AppIndexRouteImport } from './routes/app/index'
+import { Route as AppInstitutionRouteImport } from './routes/app/institution'
+import { Route as AppMembersRouteImport } from './routes/app/members'
+import { Route as AppOperatorRouteImport } from './routes/app/operator'
+import { Route as AppProfileRouteImport } from './routes/app/profile'
+import { Route as AppSecurityRouteImport } from './routes/app/security'
+import { Route as AuthCallbackRouteImport } from './routes/auth/callback'
+import { Route as LoginIndexRouteImport } from './routes/login/index'
+import { Route as LoginOtpRouteImport } from './routes/login/otp'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SignupRoute = SignupRouteImport.update({
+  id: '/signup',
+  path: '/signup',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AppIndexRoute = AppIndexRouteImport.update({
+  id: '/app/',
+  path: '/app/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AppInstitutionRoute = AppInstitutionRouteImport.update({
+  id: '/app/institution',
+  path: '/app/institution',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AppMembersRoute = AppMembersRouteImport.update({
+  id: '/app/members',
+  path: '/app/members',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AppOperatorRoute = AppOperatorRouteImport.update({
+  id: '/app/operator',
+  path: '/app/operator',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AppProfileRoute = AppProfileRouteImport.update({
+  id: '/app/profile',
+  path: '/app/profile',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AppSecurityRoute = AppSecurityRouteImport.update({
+  id: '/app/security',
+  path: '/app/security',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AuthCallbackRoute = AuthCallbackRouteImport.update({
+  id: '/auth/callback',
+  path: '/auth/callback',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LoginIndexRoute = LoginIndexRouteImport.update({
+  id: '/login/',
+  path: '/login/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LoginOtpRoute = LoginOtpRouteImport.update({
+  id: '/login/otp',
+  path: '/login/otp',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/signup': typeof SignupRoute
+  '/app/institution': typeof AppInstitutionRoute
+  '/app/members': typeof AppMembersRoute
+  '/app/operator': typeof AppOperatorRoute
+  '/app/profile': typeof AppProfileRoute
+  '/app/security': typeof AppSecurityRoute
+  '/auth/callback': typeof AuthCallbackRoute
+  '/login/otp': typeof LoginOtpRoute
+  '/app/': typeof AppIndexRoute
+  '/login/': typeof LoginIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/signup': typeof SignupRoute
+  '/app/institution': typeof AppInstitutionRoute
+  '/app/members': typeof AppMembersRoute
+  '/app/operator': typeof AppOperatorRoute
+  '/app/profile': typeof AppProfileRoute
+  '/app/security': typeof AppSecurityRoute
+  '/auth/callback': typeof AuthCallbackRoute
+  '/login/otp': typeof LoginOtpRoute
+  '/app': typeof AppIndexRoute
+  '/login': typeof LoginIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/signup': typeof SignupRoute
+  '/app/institution': typeof AppInstitutionRoute
+  '/app/members': typeof AppMembersRoute
+  '/app/operator': typeof AppOperatorRoute
+  '/app/profile': typeof AppProfileRoute
+  '/app/security': typeof AppSecurityRoute
+  '/auth/callback': typeof AuthCallbackRoute
+  '/login/otp': typeof LoginOtpRoute
+  '/app/': typeof AppIndexRoute
+  '/login/': typeof LoginIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths:
+    | '/'
+    | '/signup'
+    | '/app/institution'
+    | '/app/members'
+    | '/app/operator'
+    | '/app/profile'
+    | '/app/security'
+    | '/auth/callback'
+    | '/login/otp'
+    | '/app/'
+    | '/login/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to:
+    | '/'
+    | '/signup'
+    | '/app/institution'
+    | '/app/members'
+    | '/app/operator'
+    | '/app/profile'
+    | '/app/security'
+    | '/auth/callback'
+    | '/login/otp'
+    | '/app'
+    | '/login'
+  id:
+    | '__root__'
+    | '/'
+    | '/signup'
+    | '/app/institution'
+    | '/app/members'
+    | '/app/operator'
+    | '/app/profile'
+    | '/app/security'
+    | '/auth/callback'
+    | '/login/otp'
+    | '/app/'
+    | '/login/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  SignupRoute: typeof SignupRoute
+  AppInstitutionRoute: typeof AppInstitutionRoute
+  AppMembersRoute: typeof AppMembersRoute
+  AppOperatorRoute: typeof AppOperatorRoute
+  AppProfileRoute: typeof AppProfileRoute
+  AppSecurityRoute: typeof AppSecurityRoute
+  AuthCallbackRoute: typeof AuthCallbackRoute
+  LoginOtpRoute: typeof LoginOtpRoute
+  AppIndexRoute: typeof AppIndexRoute
+  LoginIndexRoute: typeof LoginIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -48,11 +182,91 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/signup': {
+      id: '/signup'
+      path: '/signup'
+      fullPath: '/signup'
+      preLoaderRoute: typeof SignupRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/app/': {
+      id: '/app/'
+      path: '/app'
+      fullPath: '/app/'
+      preLoaderRoute: typeof AppIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/app/institution': {
+      id: '/app/institution'
+      path: '/app/institution'
+      fullPath: '/app/institution'
+      preLoaderRoute: typeof AppInstitutionRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/app/members': {
+      id: '/app/members'
+      path: '/app/members'
+      fullPath: '/app/members'
+      preLoaderRoute: typeof AppMembersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/app/operator': {
+      id: '/app/operator'
+      path: '/app/operator'
+      fullPath: '/app/operator'
+      preLoaderRoute: typeof AppOperatorRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/app/profile': {
+      id: '/app/profile'
+      path: '/app/profile'
+      fullPath: '/app/profile'
+      preLoaderRoute: typeof AppProfileRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/app/security': {
+      id: '/app/security'
+      path: '/app/security'
+      fullPath: '/app/security'
+      preLoaderRoute: typeof AppSecurityRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/auth/callback': {
+      id: '/auth/callback'
+      path: '/auth/callback'
+      fullPath: '/auth/callback'
+      preLoaderRoute: typeof AuthCallbackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/login/': {
+      id: '/login/'
+      path: '/login'
+      fullPath: '/login/'
+      preLoaderRoute: typeof LoginIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/login/otp': {
+      id: '/login/otp'
+      path: '/login/otp'
+      fullPath: '/login/otp'
+      preLoaderRoute: typeof LoginOtpRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  SignupRoute: SignupRoute,
+  AppInstitutionRoute: AppInstitutionRoute,
+  AppMembersRoute: AppMembersRoute,
+  AppOperatorRoute: AppOperatorRoute,
+  AppProfileRoute: AppProfileRoute,
+  AppSecurityRoute: AppSecurityRoute,
+  AuthCallbackRoute: AuthCallbackRoute,
+  LoginOtpRoute: LoginOtpRoute,
+  AppIndexRoute: AppIndexRoute,
+  LoginIndexRoute: LoginIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

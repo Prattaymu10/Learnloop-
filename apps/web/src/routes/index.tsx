@@ -1,5 +1,7 @@
-import { createFileRoute } from '@tanstack/react-router'
+import { Link, createFileRoute } from '@tanstack/react-router'
 import { PERMISSIONS, ROLE_DEFINITIONS, SYSTEM_ROLES } from '@learnloop/shared'
+
+import { useAuth } from '../components/auth-provider'
 
 export const Route = createFileRoute('/')({ component: Home })
 
@@ -17,7 +19,7 @@ const PHASES = [
     weeks: 'Weeks 2–3',
     title: 'Auth, tenancy, RBAC/ABAC',
     detail:
-      'Email/phone OTP auth, institutions & branches, roles as data, PolicyService, RLS, guardian linking, idempotent CSV onboarding.',
+      'Email/phone OTP auth, institutions & branches, roles as data, PolicyService, RLS, guardian linking, idempotent CSV onboarding, audited impersonation, web UI.',
     status: 'next',
   },
   {
@@ -110,16 +112,36 @@ const FOUNDATIONS = [
 ] as const
 
 function Home() {
+  const { status } = useAuth()
   return (
     <main>
       <header className="hero">
-        <p className="eyebrow">Phase 0 · Foundation</p>
+        <p className="eyebrow">Phase 1 · Auth, tenancy, RBAC &amp; operator controls</p>
         <h1>LearnLoop</h1>
         <p className="lede">
           A multi-tenant platform where coaching centers and schools run their
           whole teaching cycle in one place — lectures, AI tutor, assignments,
           exams, attendance, fees and parent communication.
         </p>
+        <div className="hero-actions">
+          {status === 'authenticated' ? (
+            <Link className="button button--primary" to="/app">
+              Open dashboard
+            </Link>
+          ) : (
+            <>
+              <Link className="button button--primary" to="/login">
+                Sign in
+              </Link>
+              <Link className="button button--secondary" to="/signup">
+                Create account
+              </Link>
+            </>
+          )}
+          <Link className="button button--ghost" to="/login/otp">
+            Phone OTP sign-in
+          </Link>
+        </div>
       </header>
 
       <section aria-labelledby="foundations-heading">

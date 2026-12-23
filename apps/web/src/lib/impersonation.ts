@@ -52,10 +52,17 @@ export function loadImpersonationSession(): StoredImpersonationSession | null {
   }
 }
 
+function notifyChanged(): void {
+  if (typeof window === 'undefined') return
+  window.dispatchEvent(new Event('learnloop:impersonation-changed'))
+}
+
 export function saveImpersonationSession(session: StoredImpersonationSession): void {
   browserStorage()?.setItem(IMPERSONATION_STORAGE_KEY, JSON.stringify(session))
+  notifyChanged()
 }
 
 export function clearImpersonationSession(): void {
   browserStorage()?.removeItem(IMPERSONATION_STORAGE_KEY)
+  notifyChanged()
 }
