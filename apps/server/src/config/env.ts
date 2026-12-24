@@ -41,6 +41,31 @@ const baseEnvSchema = z.object({
   GOOGLE_REDIRECT_URI: z
     .string()
     .default('http://localhost:4000/api/v1/auth/google/callback'),
+
+  // --- Storage, uploads and quarantine (Phase 2, Module 2) --------------------
+  STORAGE_DRIVER: z.enum(['local', 's3']).default('local'),
+  STORAGE_LOCAL_ROOT: z.string().min(1).default('./infra/data/storage'),
+  S3_ENDPOINT: z.string().default('http://localhost:9000'),
+  S3_REGION: z.string().default('us-east-1'),
+  S3_ACCESS_KEY: z.string().default('learnloop'),
+  S3_SECRET_KEY: z.string().default('learnloop-secret'),
+  S3_BUCKET: z.string().default('learnloop'),
+  S3_FORCE_PATH_STYLE: z
+    .string()
+    .default('true')
+    .transform((value) => value !== 'false' && value !== '0'),
+  CLAMAV_HOST: z.string().default('localhost'),
+  CLAMAV_PORT: z.coerce.number().int().min(1).max(65535).default(3310),
+  /**
+   * `inline` scans inside POST /uploads/:id/complete (deterministic dev/tests);
+   * `async` enqueues the `media` BullMQ queue processed by the worker entry.
+   */
+  MEDIA_SCAN_MODE: z.enum(['inline', 'async']).default('inline'),
+  /** Abandoned upload sessions are released after this many hours (default 24 h). */
+  UPLOAD_SESSION_TTL_HOURS: z.coerce.number().int().min(1).max(168).default(24),
+  /** Zero-reference blobs are garbage-collected after this grace period. */
+  BLOB_ORPHAN_GRACE_HOURS: z.coerce.number().int().min(0).max(720).default(24),
+  UPLOAD_CHUNK_SIZE_BYTES: z.coerce.number().int().min(1024).max(64 * 1024 * 1024).default(8 * 1024 * 1024),
 });
 
 /** Cross-field security checks (shape checks first, then policy checks). */

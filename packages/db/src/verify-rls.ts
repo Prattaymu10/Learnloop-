@@ -72,6 +72,18 @@ async function main(): Promise<void> {
   const roleB = randomUUID();
   const courseA = randomUUID();
   const courseB = randomUUID();
+  const academicA = randomUUID();
+  const academicB = randomUUID();
+  const sectionA = randomUUID();
+  const sectionB = randomUUID();
+  const blobA = randomUUID();
+  const blobB = randomUUID();
+  const uploadSessionA = randomUUID();
+  const uploadSessionB = randomUUID();
+  const uploadA = randomUUID();
+  const uploadB = randomUUID();
+  const materialA = randomUUID();
+  const materialB = randomUUID();
 
   try {
     // --- Arrange (admin/owner bypasses RLS) ---------------------------------
@@ -105,6 +117,85 @@ async function main(): Promise<void> {
        values ($1, $2, $3, now() + interval '1 day'), ($4, $5, $6, now() + interval '1 day')`,
       [instA, userA, `link-hash-a-${suffix}`, instB, userB, `link-hash-b-${suffix}`],
     );
+    await admin.query(
+      `insert into academic_sessions (id, institution_id, name, starts_on, ends_on)
+       values ($1, $2, 'RLS Session A', '2026-01-01', '2026-12-31'),
+              ($3, $4, 'RLS Session B', '2026-01-01', '2026-12-31')`,
+      [academicA, instA, academicB, instB],
+    );
+    await admin.query(
+      `insert into sections (id, institution_id, course_id, academic_session_id, name)
+       values ($1, $2, $3, $4, 'RLS A'), ($5, $6, $7, $8, 'RLS B')`,
+      [sectionA, instA, courseA, academicA, sectionB, instB, courseB, academicB],
+    );
+    await admin.query(
+      `insert into storage_blobs (id, institution_id, sha256, size_bytes, storage_key)
+       values ($1, $2, $3, 10, $4), ($5, $6, $7, 20, $8)`,
+      [
+        blobA,
+        instA,
+        `a-${suffix}`.padEnd(64, '0'),
+        `blobs/a/${suffix}`,
+        blobB,
+        instB,
+        `b-${suffix}`.padEnd(64, '0'),
+        `blobs/b/${suffix}`,
+      ],
+    );
+    await admin.query(
+      `insert into upload_sessions
+         (id, institution_id, section_id, created_by_user_id, context, original_filename,
+          size_bytes, chunk_size_bytes, total_chunks, received_chunks, expires_at)
+       values ($1, $2, $3, $4, 'lesson', 'a.pdf', 10, 8, 2, '{0}', now() + interval '1 day'),
+              ($5, $6, $7, $8, 'lesson', 'b.pdf', 20, 8, 3, '{0}', now() + interval '1 day')`,
+      [uploadSessionA, instA, sectionA, userA, uploadSessionB, instB, sectionB, userB],
+    );
+    await admin.query(
+      `insert into uploads
+         (id, institution_id, upload_session_id, section_id, created_by_user_id, context,
+          original_filename, size_bytes, sha256, status, storage_key)
+       values ($1, $2, $3, $4, $5, 'lesson', 'a.pdf', 10, $6, 'quarantined', $7),
+              ($8, $9, $10, $11, $12, 'lesson', 'b.pdf', 20, $13, 'quarantined', $14)`,
+      [
+        uploadA,
+        instA,
+        uploadSessionA,
+        sectionA,
+        userA,
+        `a-${suffix}`.padEnd(64, '0'),
+        `quarantine/${instA}/${uploadSessionA}`,
+        uploadB,
+        instB,
+        uploadSessionB,
+        sectionB,
+        userB,
+        `b-${suffix}`.padEnd(64, '0'),
+        `quarantine/${instB}/${uploadSessionB}`,
+      ],
+    );
+    await admin.query(
+      `insert into lesson_materials
+         (id, institution_id, section_id, upload_id, blob_id, title, original_filename,
+          size_bytes, sha256, status, uploaded_by_user_id)
+       values ($1, $2, $3, $4, $5, 'Material A', 'a.pdf', 10, $6, 'clean', $7),
+              ($8, $9, $10, $11, $12, 'Material B', 'b.pdf', 20, $13, 'clean', $14)`,
+      [
+        materialA,
+        instA,
+        sectionA,
+        uploadA,
+        blobA,
+        `a-${suffix}`.padEnd(64, '0'),
+        userA,
+        materialB,
+        instB,
+        sectionB,
+        uploadB,
+        blobB,
+        `b-${suffix}`.padEnd(64, '0'),
+        userB,
+      ],
+    );
 
     console.log('\nRLS verification as learnloop_app:');
 
@@ -117,6 +208,10 @@ async function main(): Promise<void> {
     check('no context: users returns 0 rows', noneUsers.rowCount === 0, noneUsers.rows);
     const noneLinkCodes = await asApp({}, (c) => c.query('select id from student_link_codes'));
     check('no context: student_link_codes returns 0 rows', noneLinkCodes.rowCount === 0, noneLinkCodes.rows);
+    for (const table of ['storage_blobs', 'upload_sessions', 'uploads', 'lesson_materials']) {
+      const nonePhase2 = await asApp({}, (c) => c.query(`select id from ${table}`));
+      check(`no context: ${table} returns 0 rows`, nonePhase2.rowCount === 0, nonePhase2.rows);
+    }
 
     // --- 2. Tenant A sees only A ----------------------------------------------
     await asApp({ institutionId: instA }, async (c) => {
@@ -134,6 +229,14 @@ async function main(): Promise<void> {
       check('context A: users sees only A member', users.rows.length === 1 && users.rows[0].id === userA, users.rows);
       const linkCodes = await c.query('select institution_id, code_hash from student_link_codes');
       check('context A: student_link_codes sees only A', linkCodes.rows.length === 1 && linkCodes.rows[0].institution_id === instA, linkCodes.rows);
+      for (const table of ['storage_blobs', 'upload_sessions', 'uploads', 'lesson_materials']) {
+        const rows = await c.query(`select institution_id from ${table}`);
+        check(
+          `context A: ${table} sees only A`,
+          rows.rows.length === 1 && rows.rows[0].institution_id === instA,
+          rows.rows,
+        );
+      }
     });
 
     // --- 3. Tenant B sees only B ----------------------------------------------
@@ -146,6 +249,14 @@ async function main(): Promise<void> {
       check('context B: users sees only B member', users.rows.length === 1 && users.rows[0].id === userB, users.rows);
       const linkCodes = await c.query('select institution_id from student_link_codes');
       check('context B: student_link_codes sees only B', linkCodes.rows.length === 1 && linkCodes.rows[0].institution_id === instB, linkCodes.rows);
+      for (const table of ['storage_blobs', 'upload_sessions', 'uploads', 'lesson_materials']) {
+        const rows = await c.query(`select institution_id from ${table}`);
+        check(
+          `context B: ${table} sees only B`,
+          rows.rows.length === 1 && rows.rows[0].institution_id === instB,
+          rows.rows,
+        );
+      }
     });
 
     // --- 4. Cross-tenant writes are rejected ------------------------------------
@@ -172,6 +283,17 @@ async function main(): Promise<void> {
     );
     check('context A: UPDATE of B course affects 0 rows', updateResult.rowCount === 0, updateResult.rowCount);
 
+    const insertBlob = await expectRlsViolation(
+      asApp({ institutionId: instA }, (c) =>
+        c.query(
+          `insert into storage_blobs (institution_id, sha256, size_bytes, storage_key)
+           values ($1, $2, 5, $3)`,
+          [instB, `x-${suffix}`.padEnd(64, '0'), `blobs/x/${suffix}`],
+        ),
+      ),
+    );
+    check('context A: INSERT storage blob into B is rejected by RLS', insertBlob === '42501', insertBlob);
+
     // --- 5. Self-visibility without an institution context -----------------------
     const self = await asApp({ userId: userA }, (c) => c.query('select id from users'));
     check('user context without institution: sees only self', self.rows.length === 1 && self.rows[0].id === userA, self.rows);
@@ -190,6 +312,18 @@ async function main(): Promise<void> {
     check('otp_codes: direct INSERT by app role is rejected by RLS', otpInsert === '42501', otpInsert);
   } finally {
     // --- Cleanup (admin) ----------------------------------------------------------
+    await admin.query('delete from lesson_materials where institution_id = any($1::uuid[])', [
+      [instA, instB],
+    ]);
+    await admin.query('delete from uploads where institution_id = any($1::uuid[])', [
+      [instA, instB],
+    ]);
+    await admin.query('delete from upload_sessions where institution_id = any($1::uuid[])', [
+      [instA, instB],
+    ]);
+    await admin.query('delete from storage_blobs where institution_id = any($1::uuid[])', [
+      [instA, instB],
+    ]);
     await admin.query('delete from institutions where id = any($1::uuid[])', [[instA, instB]]);
     await admin.query('delete from users where id = any($1::uuid[])', [[userA, userB]]);
     await admin.end();

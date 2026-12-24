@@ -1,4 +1,5 @@
 import {
+  bigint,
   boolean,
   date,
   index,
@@ -30,6 +31,11 @@ export const institutions = pgTable('institutions', {
   timezone: text('timezone').notNull().default('Asia/Dhaka'),
   plan: text('plan').$type<InstitutionPlan>().notNull().default('starter'),
   storageQuotaBytes: text('storage_quota_bytes').notNull().default('5368709120'), // 5 GiB, kept as text to avoid bigint parsing
+  /** Quota accounting (Phase 2): consumed bytes of clean blobs + active reservations. */
+  storageUsedBytes: bigint('storage_used_bytes', { mode: 'number' }).notNull().default(0),
+  storageReservedBytes: bigint('storage_reserved_bytes', { mode: 'number' })
+    .notNull()
+    .default(0),
   /** Institution policy (FR-1.3): require TOTP 2FA for owner/admin/accountant. */
   requireAdmin2fa: boolean('require_admin_2fa').notNull().default(false),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),

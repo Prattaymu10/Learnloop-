@@ -19,6 +19,13 @@ export interface RequirePermissionOptions {
   resource?: (req: Request) => PolicyResource;
   /** Optional custom detail for the 403 problem response. */
   detail?: string;
+  /**
+   * Additional permission keys that also satisfy the route check (any one of
+   * primary or listed keys is enough). Used by context-polymorphic routes such
+   * as uploads where lesson uploads need `content:upload` and submission
+   * uploads need `submission:create`; the service then enforces the exact key.
+   */
+  anyOf?: Permission[];
 }
 
 export interface RequiredPermissionMetadata {

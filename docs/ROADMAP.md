@@ -174,28 +174,53 @@ permission + ABAC checks backed by Postgres RLS.
 
 ---
 
-## Phase 2 — Courses, Storage & Materials (Weeks 4–5)
+## Phase 2 — Courses, Storage & Materials (Weeks 4–5) — DONE (2026-12-24, ADR-0010)
 
 **Modules 2 (+ course structure from Module 1)**
 
-1. Course/section CRUD + academic sessions, sections, section staff, enrollments, calendar days.
-2. `StorageDriver` interface (`putStream`, `getStream(range)`, `delete`, `exists`,
-   `presignUpload`, `presignDownload`) with `LocalDisk` and `S3` (MinIO) implementations chosen
-   by config only.
-3. Streaming upload pipeline: hash on the fly → temp file → `fsync` → atomic rename; memory stays
-   flat under 10 concurrent 2 GB uploads (measure it).
-4. Resumable chunked uploads (8 MB chunks, up to 4 GB): upload session with received-chunk bitmap
-   + expected SHA-256; S3 multipart on the S3 driver.
-5. Magic-byte validation allowlist per context (lessons, submissions, avatars) and size limits.
-6. Quarantine flow: uploads land in `quarantine/` → ClamAV job → `clean/`; infected submission
-   triggers immediate student notification.
-7. Content-addressable blobs `blobs/ab/cd/<sha256>` with ref-counting + GC after grace period.
-8. Lesson materials: PDF/PPTX/DOCX upload and viewer; HTTP Range downloads, ETags, RFC 5987
-   Unicode filenames (Bangla).
-9. Quotas: per-institution storage reserved atomically at upload start; abandoned uploads/temp
-   cleanup after 24 h (housekeeping hook for Phase 8).
-10. Web: course/section pages, material upload with progress, teacher library.
-11. Tests: storage driver contract tests (local + MinIO), magic-byte table, quota race.
+- [x] 1. Course/section CRUD + academic sessions, sections, section staff, enrollments, calendar
+  days (`/academic/sessions`, `/courses`, `/sections`, `/sections/:id/staff`,
+  `/sections/:id/enrollments`, `/calendar-days`; `course:manage` + ABAC visibility; migration
+  `0010`).
+- [x] 2. `StorageDriver` interface (`putStream`, `getStream(range)`, `delete`, `exists`,
+  `presignUpload`, `presignDownload`, plus `move`/`stat`/chunked multipart methods) with
+  `LocalDisk` and `S3` (MinIO) implementations chosen by config only; shared contract tests
+  run against both drivers (MinIO contract test executed).
+- [x] 3. Streaming upload pipeline: hash on the fly → temp file → `fsync` → atomic rename;
+  memory stays flat under 10 concurrent 2 GB uploads — measured with `pnpm storage:bench`:
+  10 × 2048 MiB in 300 s, peak RSS growth **5.2 MiB** (59.1 → 64.3 MiB).
+- [x] 4. Resumable chunked uploads (8 MB chunks, up to 4 GB): upload session with received-chunk
+  bitmap + optional expected SHA-256; `PUT /uploads/:id/chunks/:index`,
+  `POST /uploads/:id/complete`, `GET /uploads/:id`, `DELETE /uploads/:id`; S3 multipart on the
+  S3 driver.
+- [x] 5. Magic-byte validation allowlist per context (`lesson` PDF/DOCX/PPTX ≤ 4 GB;
+  `submission` PDF/DOCX/PNG/JPEG ≤ 1 GB; `avatar` PNG/JPEG/WebP ≤ 5 MB) with signature table
+  unit tests; client MIME types are never trusted.
+- [x] 6. Quarantine flow: uploads land in `quarantine/` → ClamAV INSTREAM scan (BullMQ `media`
+  job in `async` mode, inline in dev) → content-addressed `blobs/ab/cd/<sha256>`; infected
+  objects are deleted, quota released, and an immediate uploader notification event is
+  recorded (`media.infected_notification`; delivery lands with the Phase 8 notify worker).
+- [x] 7. Content-addressable blobs `blobs/ab/cd/<sha256>` with ref-counting + dedupe; deleting
+  a material orphans the blob and GC runs after `BLOB_ORPHAN_GRACE_HOURS` (default 24 h) via
+  `StorageHousekeepingService.cleanupInstitution`.
+- [x] 8. Lesson materials: PDF/PPTX/DOCX upload and viewer (`/app/materials/:id` inline PDF/image
+  preview, download fallback); HTTP Range downloads, ETags/`If-None-Match` 304, 416 with
+  `Content-Range: bytes */size`, RFC 5987 Unicode (Bangla) `Content-Disposition`.
+- [x] 9. Quotas: per-institution storage reserved atomically at upload start
+  (`storage_reserved_bytes` conditional UPDATE), converted to `storage_used_bytes` only for new
+  blobs, released on abort/expiry/rejection/infection; abandoned sessions and temp files
+  cleaned after 24 h (housekeeping hook for Phase 8).
+- [x] 10. Web: `/app/courses` (courses, sessions, sections, quota), `/app/courses/$courseId`
+  (course edit/delete, section create), `/app/sections/$sectionId` (materials, resumable
+  chunked upload with progress/cancel, download/delete, staff/enrollments), teacher library
+  `/app/library`, material viewer `/app/materials/$materialId`.
+- [x] 11. Tests: storage driver contract tests (local + MinIO), magic-byte table, filename
+  RFC 5987, quota race; Phase 2 verifier:
+  - Verified: `pnpm build`, `pnpm typecheck`, `pnpm test`; `pnpm db:verify-rls` → 35 checks;
+    `pnpm phase2:verify` → **147 checks, 0 skipped** (real Postgres RLS + Redis/BullMQ async
+    worker scan + LocalDisk and S3/MinIO contract); Phase 1 verifiers remain green
+    (`auth:verify` 41, `institutions:verify` 89, `permissions:verify` 64, `privacy:verify` 54,
+    `acceptance:verify` with Phase 2 tenant tables); `pnpm storage:bench` PASS (see item 3).
 
 ---
 

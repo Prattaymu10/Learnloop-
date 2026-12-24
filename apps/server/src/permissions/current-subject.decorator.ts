@@ -1,16 +1,21 @@
-import { createParamDecorator, ExecutionContext, UnauthorizedException } from '@nestjs/common';
-import type { PolicySubject } from './policy.types';
+import { createParamDecorator, ExecutionContext, ForbiddenException } from '@nestjs/common';
 import type { PermissionsRequest } from './permissions.guard';
+import type { PolicySubject } from './policy.types';
 
 /**
- * Injects the `PolicySubject` resolved by `PermissionsGuard` for routes with
- * `@RequirePermission(...)`. Falls back to `req.accessSubject` only; services
- * on routes without the decorator should call `PermissionsService.getSubject`.
+ * Injects the effective permission subject resolved by PermissionsGuard.
+ * Only available on routes carrying `@RequirePermission(...)`.
  */
 export const CurrentSubject = createParamDecorator(
   (_data: unknown, context: ExecutionContext): PolicySubject => {
     const req = context.switchToHttp().getRequest<PermissionsRequest>();
-    if (!req.accessSubject) throw new UnauthorizedException('Not authenticated');
+    if (!req.accessSubject) {
+      throw new ForbiddenException({
+        title: 'Forbidden',
+        detail: 'Permission subject is not available for this route.',
+        code: 'permission_denied',
+      });
+    }
     return req.accessSubject;
   },
 );

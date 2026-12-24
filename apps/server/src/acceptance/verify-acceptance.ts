@@ -1115,6 +1115,10 @@ async function main(): Promise<void> {
       'enrollments',
       'exams',
       'grades',
+      'storage_blobs',
+      'upload_sessions',
+      'uploads',
+      'lesson_materials',
       'impersonation_sessions',
       'audit_logs',
     ];

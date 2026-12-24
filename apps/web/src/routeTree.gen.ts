@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as SignupRouteImport } from './routes/signup'
 import { Route as AppIndexRouteImport } from './routes/app/index'
 import { Route as AppInstitutionRouteImport } from './routes/app/institution'
+import { Route as AppLibraryRouteImport } from './routes/app/library'
 import { Route as AppMembersRouteImport } from './routes/app/members'
 import { Route as AppOperatorRouteImport } from './routes/app/operator'
 import { Route as AppProfileRouteImport } from './routes/app/profile'
@@ -20,6 +21,10 @@ import { Route as AppSecurityRouteImport } from './routes/app/security'
 import { Route as AuthCallbackRouteImport } from './routes/auth/callback'
 import { Route as LoginIndexRouteImport } from './routes/login/index'
 import { Route as LoginOtpRouteImport } from './routes/login/otp'
+import { Route as AppCoursesIndexRouteImport } from './routes/app/courses/index'
+import { Route as AppCoursesCourseIdRouteImport } from './routes/app/courses/$courseId'
+import { Route as AppMaterialsMaterialIdRouteImport } from './routes/app/materials/$materialId'
+import { Route as AppSectionsSectionIdRouteImport } from './routes/app/sections/$sectionId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -39,6 +44,11 @@ const AppIndexRoute = AppIndexRouteImport.update({
 const AppInstitutionRoute = AppInstitutionRouteImport.update({
   id: '/app/institution',
   path: '/app/institution',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AppLibraryRoute = AppLibraryRouteImport.update({
+  id: '/app/library',
+  path: '/app/library',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AppMembersRoute = AppMembersRouteImport.update({
@@ -76,11 +86,32 @@ const LoginOtpRoute = LoginOtpRouteImport.update({
   path: '/login/otp',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AppCoursesIndexRoute = AppCoursesIndexRouteImport.update({
+  id: '/app/courses/',
+  path: '/app/courses/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AppCoursesCourseIdRoute = AppCoursesCourseIdRouteImport.update({
+  id: '/app/courses/$courseId',
+  path: '/app/courses/$courseId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AppMaterialsMaterialIdRoute = AppMaterialsMaterialIdRouteImport.update({
+  id: '/app/materials/$materialId',
+  path: '/app/materials/$materialId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AppSectionsSectionIdRoute = AppSectionsSectionIdRouteImport.update({
+  id: '/app/sections/$sectionId',
+  path: '/app/sections/$sectionId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/signup': typeof SignupRoute
   '/app/institution': typeof AppInstitutionRoute
+  '/app/library': typeof AppLibraryRoute
   '/app/members': typeof AppMembersRoute
   '/app/operator': typeof AppOperatorRoute
   '/app/profile': typeof AppProfileRoute
@@ -89,11 +120,16 @@ export interface FileRoutesByFullPath {
   '/login/otp': typeof LoginOtpRoute
   '/app/': typeof AppIndexRoute
   '/login/': typeof LoginIndexRoute
+  '/app/courses/$courseId': typeof AppCoursesCourseIdRoute
+  '/app/materials/$materialId': typeof AppMaterialsMaterialIdRoute
+  '/app/sections/$sectionId': typeof AppSectionsSectionIdRoute
+  '/app/courses/': typeof AppCoursesIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/signup': typeof SignupRoute
   '/app/institution': typeof AppInstitutionRoute
+  '/app/library': typeof AppLibraryRoute
   '/app/members': typeof AppMembersRoute
   '/app/operator': typeof AppOperatorRoute
   '/app/profile': typeof AppProfileRoute
@@ -102,12 +138,17 @@ export interface FileRoutesByTo {
   '/login/otp': typeof LoginOtpRoute
   '/app': typeof AppIndexRoute
   '/login': typeof LoginIndexRoute
+  '/app/courses/$courseId': typeof AppCoursesCourseIdRoute
+  '/app/materials/$materialId': typeof AppMaterialsMaterialIdRoute
+  '/app/sections/$sectionId': typeof AppSectionsSectionIdRoute
+  '/app/courses': typeof AppCoursesIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/signup': typeof SignupRoute
   '/app/institution': typeof AppInstitutionRoute
+  '/app/library': typeof AppLibraryRoute
   '/app/members': typeof AppMembersRoute
   '/app/operator': typeof AppOperatorRoute
   '/app/profile': typeof AppProfileRoute
@@ -116,6 +157,10 @@ export interface FileRoutesById {
   '/login/otp': typeof LoginOtpRoute
   '/app/': typeof AppIndexRoute
   '/login/': typeof LoginIndexRoute
+  '/app/courses/$courseId': typeof AppCoursesCourseIdRoute
+  '/app/materials/$materialId': typeof AppMaterialsMaterialIdRoute
+  '/app/sections/$sectionId': typeof AppSectionsSectionIdRoute
+  '/app/courses/': typeof AppCoursesIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -123,6 +168,7 @@ export interface FileRouteTypes {
     | '/'
     | '/signup'
     | '/app/institution'
+    | '/app/library'
     | '/app/members'
     | '/app/operator'
     | '/app/profile'
@@ -131,11 +177,16 @@ export interface FileRouteTypes {
     | '/login/otp'
     | '/app/'
     | '/login/'
+    | '/app/courses/$courseId'
+    | '/app/materials/$materialId'
+    | '/app/sections/$sectionId'
+    | '/app/courses/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/signup'
     | '/app/institution'
+    | '/app/library'
     | '/app/members'
     | '/app/operator'
     | '/app/profile'
@@ -144,11 +195,16 @@ export interface FileRouteTypes {
     | '/login/otp'
     | '/app'
     | '/login'
+    | '/app/courses/$courseId'
+    | '/app/materials/$materialId'
+    | '/app/sections/$sectionId'
+    | '/app/courses'
   id:
     | '__root__'
     | '/'
     | '/signup'
     | '/app/institution'
+    | '/app/library'
     | '/app/members'
     | '/app/operator'
     | '/app/profile'
@@ -157,12 +213,17 @@ export interface FileRouteTypes {
     | '/login/otp'
     | '/app/'
     | '/login/'
+    | '/app/courses/$courseId'
+    | '/app/materials/$materialId'
+    | '/app/sections/$sectionId'
+    | '/app/courses/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   SignupRoute: typeof SignupRoute
   AppInstitutionRoute: typeof AppInstitutionRoute
+  AppLibraryRoute: typeof AppLibraryRoute
   AppMembersRoute: typeof AppMembersRoute
   AppOperatorRoute: typeof AppOperatorRoute
   AppProfileRoute: typeof AppProfileRoute
@@ -171,6 +232,10 @@ export interface RootRouteChildren {
   LoginOtpRoute: typeof LoginOtpRoute
   AppIndexRoute: typeof AppIndexRoute
   LoginIndexRoute: typeof LoginIndexRoute
+  AppCoursesCourseIdRoute: typeof AppCoursesCourseIdRoute
+  AppMaterialsMaterialIdRoute: typeof AppMaterialsMaterialIdRoute
+  AppSectionsSectionIdRoute: typeof AppSectionsSectionIdRoute
+  AppCoursesIndexRoute: typeof AppCoursesIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -201,6 +266,13 @@ declare module '@tanstack/react-router' {
       path: '/app/institution'
       fullPath: '/app/institution'
       preLoaderRoute: typeof AppInstitutionRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/app/library': {
+      id: '/app/library'
+      path: '/app/library'
+      fullPath: '/app/library'
+      preLoaderRoute: typeof AppLibraryRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/app/members': {
@@ -252,6 +324,34 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LoginOtpRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/app/courses/': {
+      id: '/app/courses/'
+      path: '/app/courses'
+      fullPath: '/app/courses/'
+      preLoaderRoute: typeof AppCoursesIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/app/courses/$courseId': {
+      id: '/app/courses/$courseId'
+      path: '/app/courses/$courseId'
+      fullPath: '/app/courses/$courseId'
+      preLoaderRoute: typeof AppCoursesCourseIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/app/materials/$materialId': {
+      id: '/app/materials/$materialId'
+      path: '/app/materials/$materialId'
+      fullPath: '/app/materials/$materialId'
+      preLoaderRoute: typeof AppMaterialsMaterialIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/app/sections/$sectionId': {
+      id: '/app/sections/$sectionId'
+      path: '/app/sections/$sectionId'
+      fullPath: '/app/sections/$sectionId'
+      preLoaderRoute: typeof AppSectionsSectionIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -259,6 +359,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   SignupRoute: SignupRoute,
   AppInstitutionRoute: AppInstitutionRoute,
+  AppLibraryRoute: AppLibraryRoute,
   AppMembersRoute: AppMembersRoute,
   AppOperatorRoute: AppOperatorRoute,
   AppProfileRoute: AppProfileRoute,
@@ -267,6 +368,10 @@ const rootRouteChildren: RootRouteChildren = {
   LoginOtpRoute: LoginOtpRoute,
   AppIndexRoute: AppIndexRoute,
   LoginIndexRoute: LoginIndexRoute,
+  AppCoursesCourseIdRoute: AppCoursesCourseIdRoute,
+  AppMaterialsMaterialIdRoute: AppMaterialsMaterialIdRoute,
+  AppSectionsSectionIdRoute: AppSectionsSectionIdRoute,
+  AppCoursesIndexRoute: AppCoursesIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

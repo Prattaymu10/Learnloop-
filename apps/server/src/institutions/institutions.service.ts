@@ -194,6 +194,8 @@ export class InstitutionsService {
           plan: institutions.plan,
           requireAdmin2fa: institutions.requireAdmin2fa,
           storageQuotaBytes: institutions.storageQuotaBytes,
+          storageUsedBytes: institutions.storageUsedBytes,
+          storageReservedBytes: institutions.storageReservedBytes,
           createdAt: institutions.createdAt,
         })
         .from(institutions)

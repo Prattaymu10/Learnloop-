@@ -38,12 +38,6 @@ const MODULE_PLACEHOLDERS: Array<{
   permissions: Permission[]
 }> = [
   {
-    label: 'Courses & materials',
-    phase: 'Phase 2',
-    detail: 'Courses, sections, lessons and secure file uploads.',
-    permissions: ['content:view', 'content:upload'],
-  },
-  {
     label: 'Assignments',
     phase: 'Phase 4',
     detail: 'Versioned submissions, grading and plagiarism reports.',
@@ -92,6 +86,20 @@ export function buildNavigation(input: NavigationInput): NavigationModel {
       label: 'Institution',
       to: '/app/institution',
       description: 'Institution settings and branches',
+    })
+  }
+  if (input.institutionId && (has('content:view') || has('content:upload'))) {
+    primary.push({
+      label: 'Courses & materials',
+      to: '/app/courses',
+      description: 'Courses, sections and lesson materials',
+    })
+  }
+  if (input.institutionId && has('content:upload')) {
+    primary.push({
+      label: 'My uploads',
+      to: '/app/library',
+      description: 'Teacher library of materials you uploaded',
     })
   }
   if (input.institutionId && has('user:invite')) {

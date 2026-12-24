@@ -71,6 +71,13 @@
       "when": 1797974073347,
       "tag": "0009_operator_privacy",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798110000000,
+      "tag": "0010_courses_storage_materials",
+      "breakpoints": true
     }
   ]
 }

@@ -139,3 +139,141 @@ export interface OtpRequestResponse {
   /** Only present outside production while no SMS gateway is configured. */
   devCode?: string
 }
+
+// --- Phase 2: courses, sections, storage & materials -------------------------
+
+export interface AcademicSession {
+  id: string
+  name: string
+  startsOn: string
+  endsOn: string
+  isActive: boolean
+  createdAt: string
+  updatedAt: string
+}
+
+export interface Course {
+  id: string
+  code: string
+  title: string
+  description: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface SectionSummary {
+  id: string
+  name: string
+  courseId: string
+  courseCode: string
+  courseTitle: string
+  academicSessionId: string
+  academicSessionName: string
+  branchId: string | null
+  branchName: string | null
+  capacity: number | null
+  createdAt: string
+}
+
+export interface SectionDetail {
+  id: string
+  name: string
+  courseId: string
+  courseCode: string
+  courseTitle: string
+  academicSessionId: string
+  academicSessionName: string
+  branchId: string | null
+  branchName: string | null
+  capacity: number | null
+}
+
+export interface SectionStaffMember {
+  id: string
+  userId: string
+  fullName: string
+  email: string | null
+  phone: string | null
+  role: 'teacher' | 'ta'
+  createdAt: string
+}
+
+export interface SectionEnrollment {
+  id: string
+  sectionId: string
+  studentUserId: string
+  fullName: string
+  email: string | null
+  phone: string | null
+  rollNumber: string | null
+  status: 'active' | 'withdrawn' | 'completed'
+  enrolledAt: string
+}
+
+export interface Material {
+  id: string
+  sectionId: string
+  sectionName: string
+  title: string
+  description: string | null
+  originalFilename: string
+  mimeType: string | null
+  sizeBytes: number
+  sha256: string
+  status: 'clean' | 'deleted'
+  uploadedByUserId: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface StorageQuota {
+  quotaBytes: number
+  usedBytes: number
+  reservedBytes: number
+  availableBytes: number
+}
+
+export interface UploadSession {
+  id: string
+  context: 'lesson' | 'submission' | 'avatar'
+  sectionId: string | null
+  filename: string
+  mimeType: string | null
+  sizeBytes: number
+  expectedSha256: string | null
+  chunkSizeBytes: number
+  totalChunks: number
+  uploadedChunks: number[]
+  receivedChunks: number[]
+  status: 'open' | 'completed' | 'aborted' | 'expired'
+  expiresAt: string
+  completedAt: string | null
+  createdAt: string
+}
+
+export interface UploadRecord {
+  id: string
+  uploadSessionId: string
+  sectionId: string | null
+  context: 'lesson' | 'submission' | 'avatar'
+  originalFilename: string
+  mimeType: string | null
+  sizeBytes: number
+  sha256: string
+  status: 'quarantined' | 'scanning' | 'clean' | 'infected' | 'rejected'
+  blobId: string | null
+  scanNote: string | null
+  scannedAt: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface StartUploadResponse {
+  session: UploadSession
+  chunkSizeBytes: number
+}
+
+export interface UploadStatusResponse {
+  session: UploadSession
+  upload: UploadRecord | null
+}

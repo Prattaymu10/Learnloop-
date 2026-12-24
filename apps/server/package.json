@@ -16,11 +16,15 @@
     "verify:institutions": "node dist/institutions/verify-institutions.js",
     "verify:permissions": "node dist/permissions/verify-permissions.js",
     "verify:privacy": "node dist/privacy/verify-privacy.js",
+    "verify:phase2": "node dist/media/verify-phase2.js",
     "verify:acceptance": "node dist/acceptance/verify-acceptance.js",
+    "bench:streaming": "node dist/storage/benchmark-streaming.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1196.0",
+    "@aws-sdk/s3-request-presigner": "^3.1196.0",
     "@learnloop/db": "workspace:*",
     "@learnloop/shared": "workspace:*",
     "@nestjs/common": "^12.7.0",

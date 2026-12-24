@@ -108,7 +108,7 @@ added later when the matching module needs them.
 > The local MinIO service uses `elestio/minio` because upstream `minio/minio` / `minio/mc`
 > images are no longer on Docker Hub — see `docs/adr/0002-minio-image.md`.
 
-## Current status — Phase 0 and Phase 1 complete (Steps 1–7: RLS baseline, auth core, institutions & onboarding, permissions & ABAC, operator access & privacy, web UI, tests & acceptance)
+## Current status — Phase 0, Phase 1 and Phase 2 complete
 
 - [x] pnpm + Turborepo monorepo with `apps/*` and `packages/*`
 - [x] `infra/docker-compose.yml` — core services + optional profiles (docs, scan, ai, rtc, observability)
@@ -128,6 +128,18 @@ added later when the matching module needs them.
 - [x] Phase 1 Step 6 — Web UI: TanStack Start auth flows (`/login` with inline TOTP challenge, `/signup` with under-18 guardian consent, `/login/otp` request/verify with optional new-account details, `/auth/callback` Google landing), `AuthProvider` with `sessionStorage` access token + httpOnly refresh rotation + impersonation fallback and `problem+json` error mapping, protected `/app` shell with role-aware navigation from role/scopes (`buildNavigation`), institution switcher (`POST /auth/switch-institution`), dashboard membership picker + create-institution form, `/app/institution` (details/branches/add branch), `/app/members`, `/app/profile` (`PATCH /auth/me`), `/app/security` (TOTP setup/enable/disable), and `/app/operator` audited impersonation launch (saves the Step 5 session record and hard-navigates so the banner/provider pick it up); `GET /auth/me` now exposes `platformAdmin` for the shell — see `docs/adr/0008-web-ui.md`
 - [x] Phase 1 Step 7 — Tests / acceptance: explicit 8-role × 16-permission matrix unit table, 54 exhaustive `evaluatePolicy` scope/branch/time rule tests, minimal `GET /grades/report-cards/:studentUserId` endpoint (`@RequirePermission('grade:view')` + `visibleGradesWhere` under RLS; invisible/unpublished target returns `404 report_card_not_found`, including a parent guessing another student's id), and table-driven `pnpm acceptance:verify` covering every Phase 1 endpoint × role (anonymous, platform admin, owner, admin, branch admin, teacher, TA, students, parent, accountant), report-card publication time conditions, published-grade visibility transitions, and no-context/wrong-tenant RLS zero-row checks across every tenant/auth table — see `docs/adr/0009-request-context-rls-strategy.md`
 
+### Phase 2 — Courses, Storage & Materials (done 2026-12-24, ADR-0010)
+
+- [x] Academic structure (migration `0010`): academic sessions, courses, sections (branch/capacity), section staff (`teacher`/`ta`), enrollments (capacity/unique active, roll number), calendar days; RLS forced on `storage_blobs`, `upload_sessions`, `uploads`, `lesson_materials`; `institutions.storage_used_bytes`/`storage_reserved_bytes`; `course:manage` + ABAC section visibility.
+- [x] `StorageDriver` (`putStream`, `getStream(range)`, `delete`, `move`, `exists`, `stat`, `presignUpload`, `presignDownload`, chunked multipart methods, `cleanupTemp`) with `LocalDiskDriver` (temp + fsync + atomic rename, `.parts` staging) and `S3Driver` (AWS SDK v3 / MinIO multipart + presign) selected only by `STORAGE_DRIVER`; shared contract tests run against both.
+- [x] Restricted uploads: 4 GB max via resumable 8 MB chunks with a received-chunk bitmap and optional expected SHA-256; magic-byte allowlist per context (`lesson` PDF/DOCX/PPTX, `submission` PDF/DOCX/PNG/JPEG, `avatar` PNG/JPEG/WebP) and size limits; client MIME never trusted.
+- [x] Quarantine → ClamAV INSTREAM scan (`media` BullMQ queue in `async` mode; inline dev mode; fail-closed in production) → content-addressed `blobs/ab/cd/<sha256>`; infected objects deleted, quota released, `media.infected_notification` recorded immediately for the uploader.
+- [x] Blob ref-counting + dedupe + orphan GC after grace period; material soft-delete; per-institution quota reserved atomically at upload start, converted on clean only for new blobs, released on abort/expiry/rejection/infected; `StorageHousekeepingService` expires sessions/temp files after 24 h (hook for Phase 8 scheduler).
+- [x] Lesson materials with HTTP Range (206/416 + `Content-Range: bytes */size`), strong SHA-256 ETags (`If-None-Match` 304), RFC 5987 Unicode (Bangla) `Content-Disposition`; inline PDF/image viewer + download fallback for DOCX/PPTX.
+- [x] Web: `/app/courses`, `/app/courses/$courseId`, `/app/sections/$sectionId` (materials, resumable chunked upload with progress/cancel, staff/enrollments, quota), `/app/materials/$materialId` viewer, teacher library `/app/library`.
+- [x] Streaming memory measured: `pnpm storage:bench` → 10 concurrent × 2 GiB = 20 GiB through `LocalDiskDriver.putStream` (hash-on-the-fly → temp → fsync → rename) in 300 s with peak RSS growth **5.2 MiB** (59.1 → 64.3 MiB).
+- [x] Verification: `pnpm db:verify-rls` → 35 checks; `pnpm phase2:verify` → **147 checks, 0 skipped** (courses/sections/staff/enrollments/calendar, uploads/quarantine/dedupe/GC/abort/expiry/quota race, Range/ETag/416/Bangla filenames, cross-tenant RLS, LocalDisk + MinIO contract, async worker scan); 164 server unit tests in 19 files; Phase 1 verifiers updated and green.
+
 Runtime connects as `learnloop_app` via `DATABASE_URL`; migrations/seeds use `DATABASE_ADMIN_URL`.
 Copy `.env.example` to `.env` before running anything. `pnpm db:migrate` provisions the
 `learnloop_app` password from `APP_DB_PASSWORD` (never hardcoded in SQL); production env
@@ -136,13 +148,23 @@ validation refuses placeholder secrets, the dev `DATABASE_URL` and non-https `WE
 Verification scripts (need Postgres + Redis running):
 
 ```powershell
-pnpm db:verify-rls                       # 22 RLS checks
+pnpm db:verify-rls                       # 35 RLS checks (all tenant tables incl. Phase 2 storage)
 pnpm build; pnpm auth:verify             # 41 auth flow checks
 pnpm build; pnpm institutions:verify     # 89 institutions/guardian/onboarding checks (starts the real worker in-process)
 pnpm build; pnpm permissions:verify      # 64 permission guard / cache / ABAC / visibility checks
 pnpm build; pnpm privacy:verify          # 54 operator impersonation / audit / rate-limit / consent / AI privacy / RLS checks
+pnpm build; pnpm phase2:verify           # 147 Phase 2 checks (courses, uploads, quarantine, GC, quota race, Range/ETag, RLS, storage contract)
 pnpm build; pnpm acceptance:verify       # 711 endpoint × role / report-card time-condition / 404 / RLS acceptance checks
+pnpm storage:bench                       # 10 concurrent 2 GiB streams through LocalDiskDriver (memory budget check)
 ```
+
+Environment keys for Phase 2: `STORAGE_DRIVER=local|s3`, `STORAGE_LOCAL_ROOT`,
+`S3_ENDPOINT`/`S3_REGION`/`S3_ACCESS_KEY`/`S3_SECRET_KEY`/`S3_BUCKET`/`S3_FORCE_PATH_STYLE`,
+`CLAMAV_HOST`/`CLAMAV_PORT`, `MEDIA_SCAN_MODE=inline|async` (use `async` with `pnpm dev:worker`
+to scan via the BullMQ `media` queue), `UPLOAD_CHUNK_SIZE_BYTES` (default 8 MiB),
+`UPLOAD_SESSION_TTL_HOURS` (default 24), `BLOB_ORPHAN_GRACE_HOURS` (default 24). In development
+with ClamAV not running, EICAR detection keeps the scan deterministic; production fails closed
+when ClamAV is unreachable.
 
 The acceptance suite runs against the compiled `dist` output as `learnloop_app` with real
 Postgres + Redis and verifies RFC 9457 problem+json error shape for every denied/error matrix
@@ -173,7 +195,23 @@ Operator & privacy (Step 5, all under `/api/v1`):
   minors are rejected with `guardian_consent_required`.
 
 Bulk onboarding jobs are processed by the worker process (`pnpm dev:worker`, BullMQ queue `io`);
-run it alongside the API when exercising onboarding outside the verification script.
+run it alongside the API when exercising onboarding outside the verification script. With
+`MEDIA_SCAN_MODE=async`, the same worker process also consumes the `media` queue for malware
+scans.
+
+Courses, uploads and materials (Phase 2, all under `/api/v1`):
+
+- `academic/sessions` (`GET`/`POST`), `academic/sessions/:id` (`PATCH`) — sessions.
+- `courses` (`GET`/`POST`), `courses/:id` (`PATCH`/`DELETE`).
+- `sections` (`GET`/`POST`), `sections/:id` (`GET`/`PATCH`/`DELETE`), `sections/:id/staff`
+  (`GET`/`POST`), `sections/:id/staff/:userId` (`DELETE`), `sections/:id/enrollments`
+  (`GET`/`POST`), `sections/:id/enrollments/:studentUserId` (`PATCH`/`DELETE`).
+- `calendar-days` (`GET`/`POST`), `calendar-days/:day` (`DELETE`).
+- `uploads` (`POST` start/reserve quota), `uploads/:id` (`GET` progress/scan status, `DELETE`
+  abort), `uploads/:id/chunks/:index` (`PUT` raw octet-stream), `uploads/:id/complete` (`POST`),
+  `storage/quota` (`GET`).
+- `materials` (`GET` list with `sectionId` / `uploadedByMe`, `POST` publish clean upload),
+  `materials/:id` (`GET`/`DELETE`), `materials/:id/download` (`GET`, Range/ETag/RFC 5987).
 
 Web UI routes live in `apps/web/src/routes` (start `pnpm dev:web` alongside the API at
 http://localhost:4000; `VITE_API_URL` overrides the default `http://localhost:4000/api/v1`):
@@ -183,6 +221,11 @@ http://localhost:4000; `VITE_API_URL` overrides the default `http://localhost:40
 - `/app/institution`, `/app/members`, `/app/profile`, `/app/security` — tenant, member, profile
   and 2FA pages (navigation filtered by the caller's role/scopes).
 - `/app/operator` — platform-admin audited impersonation launch (30-minute target session).
+- `/app/courses`, `/app/courses/$courseId`, `/app/sections/$sectionId` — courses, academic
+  sessions, sections, section staff/enrollments, storage quota, lesson materials and resumable
+  upload with per-chunk progress/cancel.
+- `/app/materials/$materialId` — secure viewer (inline PDF/image preview, DOCX/PPTX download).
+- `/app/library` — teacher library of the materials you uploaded.
 
 Grades (Step 7 acceptance seam, under `/api/v1`):
 
@@ -192,5 +235,5 @@ Grades (Step 7 acceptance seam, under `/api/v1`):
   malformed or out-of-scope targets return `404 report_card_not_found` (no existence leak).
   Full report-card generation/PDF/email arrives in the grading phases.
 
-**Next:** Phase 2 — Courses, Storage & Materials (course/section CRUD, storage drivers and streaming uploads, quarantine, lesson materials and quotas).
+**Next:** Phase 3 — Video Pipeline & Background Jobs (BullMQ flows, lesson state machine, ffprobe/transcode/HLS, transcript jobs).
 Step-by-step detail lives in [`docs/ROADMAP.md`](docs/ROADMAP.md).

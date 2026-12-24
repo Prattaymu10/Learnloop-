@@ -80,7 +80,11 @@ export class PermissionsGuard implements CanActivate {
     }
     req.accessSubject = subject;
 
-    if (subject.scopes[required.permission] === undefined) {
+    const alternatives = required.options.anyOf ?? [];
+    const hasPermission =
+      subject.scopes[required.permission] !== undefined ||
+      alternatives.some((permission) => subject.scopes[permission] !== undefined);
+    if (!hasPermission) {
       throw new ForbiddenException({
         title: 'Forbidden',
         detail:
@@ -90,7 +94,7 @@ export class PermissionsGuard implements CanActivate {
       });
     }
 
-    if (required.options.resource) {
+    if (required.options.resource && subject.scopes[required.permission] !== undefined) {
       const resource = required.options.resource(req);
       const decision = await this.policy.evaluate(
         subject,
