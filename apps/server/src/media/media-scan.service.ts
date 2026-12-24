@@ -12,6 +12,7 @@ import type { Env } from '../config/env';
 import { AuditService } from '../audit/audit.service';
 import { DatabaseService } from '../database/database.service';
 import { StorageService } from '../storage/storage.service';
+import { MediaLifecycleRegistry } from './media-lifecycle';
 import { blobStorageKey } from './media.constants';
 
 const EICAR = Buffer.from(
@@ -51,6 +52,7 @@ export class MediaScanService {
     private readonly db: DatabaseService,
     private readonly storage: StorageService,
     private readonly audit: AuditService,
+    private readonly lifecycle: MediaLifecycleRegistry,
     config: ConfigService<Env, true>,
   ) {
     this.isProduction = config.get('NODE_ENV', { infer: true }) === 'production';
@@ -96,8 +98,19 @@ export class MediaScanService {
     return this.promoteClean(institutionId, uploadId, outcome.note);
   }
 
+  /** Re-runs promotion for an already-clean upload whose lifecycle hook failed. */
+  async notifySettledIfClean(institutionId: string, uploadId: string): Promise<boolean> {
+    const rows = await this.db.withContext(institutionId, undefined, (tx) =>
+      tx.select().from(uploads).where(eq(uploads.id, uploadId)).limit(1),
+    );
+    const upload = rows[0];
+    if (!upload || upload.status !== 'clean') return false;
+    await this.lifecycle.notify({ phase: 'clean', institutionId, uploadId, upload });
+    return true;
+  }
+
   private async markQuarantined(institutionId: string, uploadId: string, note: string) {
-    return this.db.withContext(institutionId, undefined, async (tx) => {
+    const upload = await this.db.withContext(institutionId, undefined, async (tx) => {
       await tx.execute(sql`select id from uploads where id = ${uploadId} for update`);
       const [row] = await tx.select().from(uploads).where(eq(uploads.id, uploadId)).limit(1);
       if (!row) throw new NotFoundException('Upload not found');
@@ -111,6 +124,17 @@ export class MediaScanService {
         .returning();
       return updated;
     });
+    if (upload.status === 'quarantined') {
+      await this.lifecycle.notify({
+        phase: 'quarantined',
+        institutionId,
+        uploadSessionId: upload.uploadSessionId,
+        uploadId,
+        upload,
+        note,
+      });
+    }
+    return upload;
   }
 
   private async markInfected(institutionId: string, uploadId: string, note: string) {
@@ -169,12 +193,19 @@ export class MediaScanService {
         }`,
       );
     });
+    await this.lifecycle.notify({
+      phase: 'infected',
+      institutionId,
+      uploadId,
+      upload,
+      note,
+    });
     return upload;
   }
 
   private async promoteClean(institutionId: string, uploadId: string, note: string) {
     const blobKeyFor = (sha: string) => blobStorageKey(sha);
-    return this.db.withContext(institutionId, undefined, async (tx) => {
+    const promoted = await this.db.withContext(institutionId, undefined, async (tx) => {
       await tx.execute(sql`select id from uploads where id = ${uploadId} for update`);
       const [row] = await tx.select().from(uploads).where(eq(uploads.id, uploadId)).limit(1);
       if (!row) throw new NotFoundException('Upload not found');
@@ -265,6 +296,16 @@ export class MediaScanService {
       );
       return updated;
     });
+    if (promoted.status === 'clean') {
+      await this.lifecycle.notify({
+        phase: 'clean',
+        institutionId,
+        uploadId,
+        upload: promoted,
+        note,
+      });
+    }
+    return promoted;
   }
 
   private async releaseReservation(tx: DatabaseTransaction, institutionId: string, bytes: number) {

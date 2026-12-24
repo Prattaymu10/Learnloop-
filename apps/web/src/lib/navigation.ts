@@ -101,6 +101,11 @@ export function buildNavigation(input: NavigationInput): NavigationModel {
       to: '/app/library',
       description: 'Teacher library of materials you uploaded',
     })
+    primary.push({
+      label: 'Processing issues',
+      to: '/app/video-issues',
+      description: 'Retry or discard failed video processing jobs',
+    })
   }
   if (input.institutionId && has('user:invite')) {
     primary.push({

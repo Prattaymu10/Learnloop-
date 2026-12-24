@@ -277,3 +277,142 @@ export interface UploadStatusResponse {
   session: UploadSession
   upload: UploadRecord | null
 }
+
+// --- Phase 3: video lessons, processing pipeline & protected playback --------
+
+export type LessonStatus =
+  | 'uploading'
+  | 'quarantined'
+  | 'processing'
+  | 'playable'
+  | 'ready'
+  | 'failed'
+  | 'infected'
+
+export type RenditionName = '240p' | '360p' | '720p' | '1080p'
+
+export interface VideoLesson {
+  id: string
+  sectionId: string
+  title: string
+  description: string | null
+  status: LessonStatus
+  processingStage: string
+  processingPercent: number
+  errorCode: string | null
+  errorMessage: string | null
+  durationSeconds: number | null
+  createdAt: string
+  updatedAt: string
+  playableAt: string | null
+  readyAt: string | null
+  failedAt: string | null
+  sectionName?: string
+  courseTitle?: string
+  thumbnailUrl?: string | null
+  isCreator?: boolean
+}
+
+export interface VideoLessonCreateResponse {
+  lesson: VideoLesson
+  uploadSession: UploadSession
+  chunkSizeBytes: number
+}
+
+export interface LessonProgressEvent {
+  lessonId: string
+  institutionId: string
+  stage: string
+  percent: number
+  correlationId?: string
+  at: string
+}
+
+export interface VideoRenditionInfo {
+  name: RenditionName
+  status: 'pending' | 'processing' | 'ready' | 'failed'
+  width: number
+  height: number
+  bandwidth?: number
+  errorMessage: string | null
+}
+
+export interface VideoLessonProgress {
+  lessonId: string
+  status: LessonStatus
+  stage: string
+  percent: number
+  errorCode: string | null
+  errorMessage: string | null
+  durationSeconds: number | null
+  updatedAt: string
+  playableAt: string | null
+  readyAt: string | null
+  failedAt: string | null
+  latest: LessonProgressEvent | null
+  events: LessonProgressEvent[]
+  renditions: VideoRenditionInfo[]
+  chunks: Record<string, number>
+  transcripts: Array<{
+    language: string
+    status: 'pending' | 'processing' | 'ready' | 'failed'
+    provider: string | null
+    errorMessage: string | null
+  }>
+}
+
+export interface SpriteMetadata {
+  intervalSeconds: number
+  columns: number
+  rows: number
+  tileWidth: number
+  tileHeight: number
+  frameCount: number
+  durationSeconds: number
+}
+
+export interface PlaybackSession {
+  lesson: VideoLesson
+  playback: {
+    token: string
+    expiresAt: string
+    masterPath: string
+    renditions: Array<{
+      name: RenditionName
+      width: number
+      height: number
+      bandwidth: number
+      url: string
+    }>
+    captions: Array<{
+      language: string
+      label: string
+      provider: string | null
+      path: string
+    }>
+    posterPath: string | null
+    spritePath: string | null
+    spriteMeta: SpriteMetadata | null
+  }
+}
+
+export interface ProcessingIssue {
+  id: string
+  sectionId: string
+  title: string
+  status: LessonStatus
+  processingStage: string
+  processingPercent: number
+  errorCode: string | null
+  errorMessage: string | null
+  durationSeconds: number | null
+  originalFilename: string
+  sizeBytes: number
+  failedAt: string | null
+  updatedAt: string
+  chunks: { total: number; ready: number; failed: number }
+  failedRenditions: RenditionName[]
+  transcriptStatus: string | null
+  transcriptError: string | null
+  retryable: boolean
+}

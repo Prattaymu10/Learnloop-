@@ -80,7 +80,30 @@ export const MAGIC_RULES: Record<string, MagicRule> = {
     description: 'WebP image',
     matches: isWebp,
   },
+  mp4: {
+    extension: 'mp4',
+    mimeType: 'video/mp4',
+    description: 'MP4 video',
+    matches: isIsoBmff,
+  },
+  mov: {
+    extension: 'mov',
+    mimeType: 'video/quicktime',
+    description: 'MOV video',
+    matches: isIsoBmff,
+  },
+  mkv: {
+    extension: 'mkv',
+    mimeType: 'video/x-matroska',
+    description: 'Matroska video',
+    matches: (head) => startsWith(head, [0x1a, 0x45, 0xdf, 0xa3]),
+  },
 };
+
+/** ISO Base Media File Format (MP4/MOV): `ftyp` box starts at byte offset 4. */
+function isIsoBmff(head: Buffer): boolean {
+  return head.length >= 12 && head.subarray(4, 8).toString('ascii') === 'ftyp';
+}
 
 export interface UploadContextPolicy {
   maxBytes: number;
@@ -94,8 +117,8 @@ const GiB = 1024 * MiB;
 export const UPLOAD_CONTEXT_POLICIES: Record<UploadContext, UploadContextPolicy> = {
   lesson: {
     maxBytes: 4 * GiB,
-    allowedExtensions: ['pdf', 'docx', 'pptx'],
-    description: 'PDF, DOCX or PPTX up to 4 GB',
+    allowedExtensions: ['mp4', 'mov', 'mkv', 'pdf', 'docx', 'pptx'],
+    description: 'MP4, MOV, MKV, PDF, DOCX or PPTX up to 4 GB',
   },
   submission: {
     maxBytes: 1 * GiB,

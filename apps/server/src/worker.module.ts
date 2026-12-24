@@ -5,12 +5,13 @@ import { AppContextModule } from './common/context/context.module';
 import { AppConfigModule } from './config/config.module';
 import { DatabaseModule } from './database/database.module';
 import { MediaModule } from './media/media.module';
-import { MediaWorker } from './media/media.worker';
 import { OnboardingProcessorService } from './onboarding/onboarding.processor.service';
 import { OnboardingWorker } from './onboarding/onboarding.worker';
 import { PermissionsModule } from './permissions/permissions.module';
 import { RedisModule } from './redis/redis.module';
 import { StorageModule } from './storage/storage.module';
+import { VideoModule } from './video/video.module';
+import { VideoWorker } from './video/video.worker';
 
 /**
  * Worker entry point module (main.worker.ts).
@@ -31,7 +32,8 @@ import { StorageModule } from './storage/storage.module';
     AuthModule,
     PermissionsModule,
     MediaModule,
+    VideoModule,
   ],
-  providers: [OnboardingProcessorService, OnboardingWorker, MediaWorker],
+  providers: [OnboardingProcessorService, OnboardingWorker, VideoWorker],
 })
 export class WorkerModule {}

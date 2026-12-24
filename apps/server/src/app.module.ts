@@ -18,6 +18,7 @@ import { PermissionsModule } from './permissions/permissions.module';
 import { PrivacyModule } from './privacy/privacy.module';
 import { RedisModule } from './redis/redis.module';
 import { StorageModule } from './storage/storage.module';
+import { VideoModule } from './video/video.module';
 
 /**
  * API entry point module (main.api.ts).
@@ -43,6 +44,7 @@ import { StorageModule } from './storage/storage.module';
     OnboardingModule,
     CoursesModule,
     MediaModule,
+    VideoModule,
     OperatorModule,
   ],
   providers: [{ provide: APP_FILTER, useClass: ProblemDetailsFilter }],

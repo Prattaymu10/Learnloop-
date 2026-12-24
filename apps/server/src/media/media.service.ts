@@ -53,6 +53,7 @@ import {
 } from './media.constants';
 import type { CreateMaterialInput, StartUploadInput } from './media.schemas';
 import { MediaQueueService } from './media.queue';
+import { MediaLifecycleRegistry } from './media-lifecycle';
 import { MediaScanService } from './media-scan.service';
 
 function toPublicSession(session: typeof uploadSessions.$inferSelect) {
@@ -133,6 +134,7 @@ export class MediaService {
     private readonly storage: StorageService,
     private readonly scanner: MediaScanService,
     private readonly queue: MediaQueueService,
+    private readonly lifecycle: MediaLifecycleRegistry,
     private readonly policy: PolicyService,
     private readonly audit: AuditService,
     config: ConfigService<Env, true>,
@@ -601,6 +603,14 @@ export class MediaService {
         tx,
       );
       return inserted;
+    });
+
+    await this.lifecycle.notify({
+      phase: 'quarantined',
+      institutionId,
+      uploadSessionId: upload.uploadSessionId,
+      uploadId: upload.id,
+      upload,
     });
 
     let finalUpload = upload;
@@ -1151,6 +1161,12 @@ export class MediaService {
         },
         tx,
       );
+    });
+    await this.lifecycle.notify({
+      phase: 'rejected',
+      institutionId,
+      uploadSessionId: sessionId,
+      note,
     });
   }
 

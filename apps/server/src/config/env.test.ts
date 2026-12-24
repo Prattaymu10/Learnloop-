@@ -11,6 +11,7 @@ const productionEnv = {
   OTP_HASH_SECRET: 'c'.repeat(48),
   ENCRYPTION_KEY: randomBytes(32).toString('base64'),
   PII_PSEUDONYM_SECRET: 'p'.repeat(48),
+  HLS_SIGNING_SECRET: 'h'.repeat(48),
 };
 
 describe('validateEnv', () => {
@@ -66,6 +67,9 @@ describe('validateEnv', () => {
     expect(() =>
       validateEnv({ ...productionEnv, PII_PSEUDONYM_SECRET: DEV_SECRETS.PII_PSEUDONYM_SECRET }),
     ).toThrow(/PII_PSEUDONYM_SECRET must not use the development placeholder/);
+    expect(() =>
+      validateEnv({ ...productionEnv, HLS_SIGNING_SECRET: DEV_SECRETS.HLS_SIGNING_SECRET }),
+    ).toThrow(/HLS_SIGNING_SECRET must not use the development placeholder/);
     expect(() =>
       validateEnv({
         ...productionEnv,

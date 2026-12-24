@@ -108,7 +108,7 @@ added later when the matching module needs them.
 > The local MinIO service uses `elestio/minio` because upstream `minio/minio` / `minio/mc`
 > images are no longer on Docker Hub — see `docs/adr/0002-minio-image.md`.
 
-## Current status — Phase 0, Phase 1 and Phase 2 complete
+## Current status — Phase 0, Phase 1, Phase 2 and Phase 3 complete
 
 - [x] pnpm + Turborepo monorepo with `apps/*` and `packages/*`
 - [x] `infra/docker-compose.yml` — core services + optional profiles (docs, scan, ai, rtc, observability)
@@ -140,6 +140,19 @@ added later when the matching module needs them.
 - [x] Streaming memory measured: `pnpm storage:bench` → 10 concurrent × 2 GiB = 20 GiB through `LocalDiskDriver.putStream` (hash-on-the-fly → temp → fsync → rename) in 300 s with peak RSS growth **5.2 MiB** (59.1 → 64.3 MiB).
 - [x] Verification: `pnpm db:verify-rls` → 35 checks; `pnpm phase2:verify` → **147 checks, 0 skipped** (courses/sections/staff/enrollments/calendar, uploads/quarantine/dedupe/GC/abort/expiry/quota race, Range/ETag/416/Bangla filenames, cross-tenant RLS, LocalDisk + MinIO contract, async worker scan); 164 server unit tests in 19 files; Phase 1 verifiers updated and green.
 
+### Phase 3 — Video Pipeline & Background Jobs (done 2026-12-24, ADR-0011)
+
+- [x] Migration `0011`: tenant tables `media_assets`, `lessons`, `media_renditions`, `transcode_chunks`, `transcripts` (RLS forced, grants to `learnloop_app`); upload lifecycle registry decouples `MediaModule` from `VideoModule`.
+- [x] BullMQ queues `media` (worker concurrency 1–2), `transcribe`, `grading`, `ai`, `pdf`, `notify`, `io`; unified `VideoWorker` on `media` + `transcribe`; probe/finalize pipelines as BullMQ Flows with deterministic idempotent job ids (`transcode:{assetId}:{chunk}:{rendition}` logical key → dash-separated queue id).
+- [x] Lesson state machine `uploading → quarantined → processing → playable → ready | failed | infected`: resumable upload → quarantine scan → `ffprobe` → GOP-aligned chunks → parallel HLS transcode (240p/360p/720p/1080p, no upscaling) → progressive playlist publication (`playable` at 360p) → poster/sprite → audio → Whisper VTT captions → `ready`.
+- [x] `FfmpegRunner` child-process discipline (paths, timeouts, stderr capture, `-progress pipe:1`, SIGTERM→SIGKILL, exit-0 error detection); local static FFmpeg/ffprobe auto-resolved from gitignored `infra/data/tools/ffmpeg/`.
+- [x] Temp-prefix upload then move/delete commit; `PermanentVideoError` vs `RetryableVideoError` (bounded attempts, exponential backoff + jitter, lock/stalled settings); processing issues API + `/app/video-issues` page with retry (only unfinished chunks redone) and discard (jobs cancelled, blob ref-count released).
+- [x] Thumbnails + seek-preview sprite sheet with metadata; audio extraction → Whisper (`WHISPER_URL`, compose `ai` profile) → WebVTT captions → `transcripts`; deterministic `dev-fallback` transcript in non-production when ASR is unreachable.
+- [x] Protected HLS playback: enrolment/ABAC check issues short-lived playback token; API-served playlists rewrite variant/segment/key URIs to short-lived signed URLs; optional AES-128 with keys encrypted at rest (`v1.` AES-256-GCM); tampered/unsigned/missing-token requests rejected.
+- [x] Progress `{stage, percent}` written to Redis throttled to 4/sec (250 ms per lesson) and exposed via `GET /lessons/:id/progress` (Socket.IO relay arrives in Phase 6); per-tenant Redis concurrency caps + plan/progressive priority.
+- [x] Web: `/app/sections/$sectionId` video upload with resumable chunks + live progress/cancel; `/app/lessons/$lessonId` student player using `hls.js` with captions and live progress polling.
+- [x] Verification: `pnpm db:verify-rls` → **50 checks**; `pnpm phase3:verify` → **73 checks, 0 skipped** (real FFmpeg fixture, async worker, AES-128 signed playback, progressive `playable`→`ready`, failed-chunk retry resume, corrupt failure/retry/discard, EICAR infected lesson, tenant/RLS boundaries); 192 server unit tests in 20 files, 9 db tests.
+
 Runtime connects as `learnloop_app` via `DATABASE_URL`; migrations/seeds use `DATABASE_ADMIN_URL`.
 Copy `.env.example` to `.env` before running anything. `pnpm db:migrate` provisions the
 `learnloop_app` password from `APP_DB_PASSWORD` (never hardcoded in SQL); production env
@@ -148,13 +161,14 @@ validation refuses placeholder secrets, the dev `DATABASE_URL` and non-https `WE
 Verification scripts (need Postgres + Redis running):
 
 ```powershell
-pnpm db:verify-rls                       # 35 RLS checks (all tenant tables incl. Phase 2 storage)
+pnpm db:verify-rls                       # 50 RLS checks (all tenant tables incl. Phase 2 storage + Phase 3 video tables)
 pnpm build; pnpm auth:verify             # 41 auth flow checks
 pnpm build; pnpm institutions:verify     # 89 institutions/guardian/onboarding checks (starts the real worker in-process)
 pnpm build; pnpm permissions:verify      # 64 permission guard / cache / ABAC / visibility checks
 pnpm build; pnpm privacy:verify          # 54 operator impersonation / audit / rate-limit / consent / AI privacy / RLS checks
 pnpm build; pnpm phase2:verify           # 147 Phase 2 checks (courses, uploads, quarantine, GC, quota race, Range/ETag, RLS, storage contract)
-pnpm build; pnpm acceptance:verify       # 711 endpoint × role / report-card time-condition / 404 / RLS acceptance checks
+pnpm build; pnpm phase3:verify           # 73 Phase 3 checks (real FFmpeg video pipeline, signed/AES HLS playback, retry/resume, RLS)
+pnpm build; pnpm acceptance:verify       # endpoint × role / report-card time-condition / 404 / RLS acceptance checks
 pnpm storage:bench                       # 10 concurrent 2 GiB streams through LocalDiskDriver (memory budget check)
 ```
 
@@ -165,6 +179,21 @@ to scan via the BullMQ `media` queue), `UPLOAD_CHUNK_SIZE_BYTES` (default 8 MiB)
 `UPLOAD_SESSION_TTL_HOURS` (default 24), `BLOB_ORPHAN_GRACE_HOURS` (default 24). In development
 with ClamAV not running, EICAR detection keeps the scan deterministic; production fails closed
 when ClamAV is unreachable.
+
+Environment keys for Phase 3: `FFMPEG_PATH`, `FFPROBE_PATH`, `HLS_CHUNK_SECONDS`,
+`HLS_SEGMENT_SECONDS`, `HLS_RENDITIONS`, `HLS_ENCRYPTION=none|aes128`,
+`HLS_SIGNING_SECRET` (placeholder rejected in production), `HLS_PLAYBACK_TOKEN_TTL_SECONDS`,
+`HLS_PLAYLIST_URL_TTL_SECONDS`, `HLS_SEGMENT_URL_TTL_SECONDS`, `HLS_SPRITE_MAX_FRAMES`,
+`FFMPEG_PROBE_TIMEOUT_MS`, `FFMPEG_TRANSCODE_TIMEOUT_MS`, `FFMPEG_IO_TIMEOUT_MS`,
+`WHISPER_URL`/`WHISPER_MODEL`/`WHISPER_LANGUAGE`/`WHISPER_TIMEOUT_MS`,
+`MEDIA_WORKER_CONCURRENCY`, `IO_WORKER_CONCURRENCY`, `TENANT_TRANSCODE_CONCURRENCY`,
+`VIDEO_PIPELINE_ATTEMPTS`, `VIDEO_JOB_BACKOFF_MS`, `VIDEO_JOB_BACKOFF_JITTER`,
+`MEDIA_JOB_LOCK_MS`, `MEDIA_STALLED_INTERVAL_MS`. For captions run the Whisper service:
+`docker compose -f infra/docker-compose.yml --profile ai up -d whisper` (host
+`http://localhost:9010`). Without it, non-production uses a deterministic fallback
+transcript; production fails/retries. To verify locally, either put `ffmpeg`/`ffprobe`
+on `PATH`, place static binaries under `infra/data/tools/ffmpeg/` (gitignored), or set
+`FFMPEG_PATH`/`FFPROBE_PATH` explicitly.
 
 The acceptance suite runs against the compiled `dist` output as `learnloop_app` with real
 Postgres + Redis and verifies RFC 9457 problem+json error shape for every denied/error matrix

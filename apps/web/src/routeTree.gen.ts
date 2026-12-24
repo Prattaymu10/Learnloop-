@@ -18,11 +18,13 @@ import { Route as AppMembersRouteImport } from './routes/app/members'
 import { Route as AppOperatorRouteImport } from './routes/app/operator'
 import { Route as AppProfileRouteImport } from './routes/app/profile'
 import { Route as AppSecurityRouteImport } from './routes/app/security'
+import { Route as AppVideoIssuesRouteImport } from './routes/app/video-issues'
 import { Route as AuthCallbackRouteImport } from './routes/auth/callback'
 import { Route as LoginIndexRouteImport } from './routes/login/index'
 import { Route as LoginOtpRouteImport } from './routes/login/otp'
 import { Route as AppCoursesIndexRouteImport } from './routes/app/courses/index'
 import { Route as AppCoursesCourseIdRouteImport } from './routes/app/courses/$courseId'
+import { Route as AppLessonsLessonIdRouteImport } from './routes/app/lessons/$lessonId'
 import { Route as AppMaterialsMaterialIdRouteImport } from './routes/app/materials/$materialId'
 import { Route as AppSectionsSectionIdRouteImport } from './routes/app/sections/$sectionId'
 
@@ -71,6 +73,11 @@ const AppSecurityRoute = AppSecurityRouteImport.update({
   path: '/app/security',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AppVideoIssuesRoute = AppVideoIssuesRouteImport.update({
+  id: '/app/video-issues',
+  path: '/app/video-issues',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AuthCallbackRoute = AuthCallbackRouteImport.update({
   id: '/auth/callback',
   path: '/auth/callback',
@@ -96,6 +103,11 @@ const AppCoursesCourseIdRoute = AppCoursesCourseIdRouteImport.update({
   path: '/app/courses/$courseId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AppLessonsLessonIdRoute = AppLessonsLessonIdRouteImport.update({
+  id: '/app/lessons/$lessonId',
+  path: '/app/lessons/$lessonId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AppMaterialsMaterialIdRoute = AppMaterialsMaterialIdRouteImport.update({
   id: '/app/materials/$materialId',
   path: '/app/materials/$materialId',
@@ -116,11 +128,13 @@ export interface FileRoutesByFullPath {
   '/app/operator': typeof AppOperatorRoute
   '/app/profile': typeof AppProfileRoute
   '/app/security': typeof AppSecurityRoute
+  '/app/video-issues': typeof AppVideoIssuesRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/login/otp': typeof LoginOtpRoute
   '/app/': typeof AppIndexRoute
   '/login/': typeof LoginIndexRoute
   '/app/courses/$courseId': typeof AppCoursesCourseIdRoute
+  '/app/lessons/$lessonId': typeof AppLessonsLessonIdRoute
   '/app/materials/$materialId': typeof AppMaterialsMaterialIdRoute
   '/app/sections/$sectionId': typeof AppSectionsSectionIdRoute
   '/app/courses/': typeof AppCoursesIndexRoute
@@ -134,11 +148,13 @@ export interface FileRoutesByTo {
   '/app/operator': typeof AppOperatorRoute
   '/app/profile': typeof AppProfileRoute
   '/app/security': typeof AppSecurityRoute
+  '/app/video-issues': typeof AppVideoIssuesRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/login/otp': typeof LoginOtpRoute
   '/app': typeof AppIndexRoute
   '/login': typeof LoginIndexRoute
   '/app/courses/$courseId': typeof AppCoursesCourseIdRoute
+  '/app/lessons/$lessonId': typeof AppLessonsLessonIdRoute
   '/app/materials/$materialId': typeof AppMaterialsMaterialIdRoute
   '/app/sections/$sectionId': typeof AppSectionsSectionIdRoute
   '/app/courses': typeof AppCoursesIndexRoute
@@ -153,11 +169,13 @@ export interface FileRoutesById {
   '/app/operator': typeof AppOperatorRoute
   '/app/profile': typeof AppProfileRoute
   '/app/security': typeof AppSecurityRoute
+  '/app/video-issues': typeof AppVideoIssuesRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/login/otp': typeof LoginOtpRoute
   '/app/': typeof AppIndexRoute
   '/login/': typeof LoginIndexRoute
   '/app/courses/$courseId': typeof AppCoursesCourseIdRoute
+  '/app/lessons/$lessonId': typeof AppLessonsLessonIdRoute
   '/app/materials/$materialId': typeof AppMaterialsMaterialIdRoute
   '/app/sections/$sectionId': typeof AppSectionsSectionIdRoute
   '/app/courses/': typeof AppCoursesIndexRoute
@@ -173,11 +191,13 @@ export interface FileRouteTypes {
     | '/app/operator'
     | '/app/profile'
     | '/app/security'
+    | '/app/video-issues'
     | '/auth/callback'
     | '/login/otp'
     | '/app/'
     | '/login/'
     | '/app/courses/$courseId'
+    | '/app/lessons/$lessonId'
     | '/app/materials/$materialId'
     | '/app/sections/$sectionId'
     | '/app/courses/'
@@ -191,11 +211,13 @@ export interface FileRouteTypes {
     | '/app/operator'
     | '/app/profile'
     | '/app/security'
+    | '/app/video-issues'
     | '/auth/callback'
     | '/login/otp'
     | '/app'
     | '/login'
     | '/app/courses/$courseId'
+    | '/app/lessons/$lessonId'
     | '/app/materials/$materialId'
     | '/app/sections/$sectionId'
     | '/app/courses'
@@ -209,11 +231,13 @@ export interface FileRouteTypes {
     | '/app/operator'
     | '/app/profile'
     | '/app/security'
+    | '/app/video-issues'
     | '/auth/callback'
     | '/login/otp'
     | '/app/'
     | '/login/'
     | '/app/courses/$courseId'
+    | '/app/lessons/$lessonId'
     | '/app/materials/$materialId'
     | '/app/sections/$sectionId'
     | '/app/courses/'
@@ -228,11 +252,13 @@ export interface RootRouteChildren {
   AppOperatorRoute: typeof AppOperatorRoute
   AppProfileRoute: typeof AppProfileRoute
   AppSecurityRoute: typeof AppSecurityRoute
+  AppVideoIssuesRoute: typeof AppVideoIssuesRoute
   AuthCallbackRoute: typeof AuthCallbackRoute
   LoginOtpRoute: typeof LoginOtpRoute
   AppIndexRoute: typeof AppIndexRoute
   LoginIndexRoute: typeof LoginIndexRoute
   AppCoursesCourseIdRoute: typeof AppCoursesCourseIdRoute
+  AppLessonsLessonIdRoute: typeof AppLessonsLessonIdRoute
   AppMaterialsMaterialIdRoute: typeof AppMaterialsMaterialIdRoute
   AppSectionsSectionIdRoute: typeof AppSectionsSectionIdRoute
   AppCoursesIndexRoute: typeof AppCoursesIndexRoute
@@ -303,6 +329,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSecurityRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/app/video-issues': {
+      id: '/app/video-issues'
+      path: '/app/video-issues'
+      fullPath: '/app/video-issues'
+      preLoaderRoute: typeof AppVideoIssuesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/auth/callback': {
       id: '/auth/callback'
       path: '/auth/callback'
@@ -338,6 +371,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppCoursesCourseIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/app/lessons/$lessonId': {
+      id: '/app/lessons/$lessonId'
+      path: '/app/lessons/$lessonId'
+      fullPath: '/app/lessons/$lessonId'
+      preLoaderRoute: typeof AppLessonsLessonIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/app/materials/$materialId': {
       id: '/app/materials/$materialId'
       path: '/app/materials/$materialId'
@@ -364,11 +404,13 @@ const rootRouteChildren: RootRouteChildren = {
   AppOperatorRoute: AppOperatorRoute,
   AppProfileRoute: AppProfileRoute,
   AppSecurityRoute: AppSecurityRoute,
+  AppVideoIssuesRoute: AppVideoIssuesRoute,
   AuthCallbackRoute: AuthCallbackRoute,
   LoginOtpRoute: LoginOtpRoute,
   AppIndexRoute: AppIndexRoute,
   LoginIndexRoute: LoginIndexRoute,
   AppCoursesCourseIdRoute: AppCoursesCourseIdRoute,
+  AppLessonsLessonIdRoute: AppLessonsLessonIdRoute,
   AppMaterialsMaterialIdRoute: AppMaterialsMaterialIdRoute,
   AppSectionsSectionIdRoute: AppSectionsSectionIdRoute,
   AppCoursesIndexRoute: AppCoursesIndexRoute,

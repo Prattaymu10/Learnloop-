@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module';
 import { MaterialsController } from './materials.controller';
+import { MediaLifecycleRegistry } from './media-lifecycle';
 import { MediaQueueService } from './media.queue';
 import { MediaScanService } from './media-scan.service';
 import { MediaService } from './media.service';
@@ -15,7 +16,19 @@ import { UploadsController } from './uploads.controller';
 @Module({
   imports: [AuthModule],
   controllers: [UploadsController, MaterialsController],
-  providers: [MediaService, MediaScanService, MediaQueueService, StorageHousekeepingService],
-  exports: [MediaService, MediaScanService, MediaQueueService, StorageHousekeepingService],
+  providers: [
+    MediaService,
+    MediaScanService,
+    MediaQueueService,
+    MediaLifecycleRegistry,
+    StorageHousekeepingService,
+  ],
+  exports: [
+    MediaService,
+    MediaScanService,
+    MediaQueueService,
+    MediaLifecycleRegistry,
+    StorageHousekeepingService,
+  ],
 })
 export class MediaModule {}

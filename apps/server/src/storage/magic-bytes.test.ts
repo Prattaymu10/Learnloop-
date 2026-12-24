@@ -15,6 +15,9 @@ const JPG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
 const WEBP = Buffer.concat([Buffer.from('RIFF', 'ascii'), Buffer.alloc(4), Buffer.from('WEBP', 'ascii')]);
 const NOT_WEBP = Buffer.concat([Buffer.from('RIFF', 'ascii'), Buffer.alloc(4), Buffer.from('AVI ', 'ascii')]);
 const TEXT = Buffer.from('this is definitely not a pdf', 'utf8');
+const MP4 = Buffer.concat([Buffer.from([0x00, 0x00, 0x00, 0x18]), Buffer.from('ftypisom', 'ascii'), Buffer.alloc(8)]);
+const MOV = Buffer.concat([Buffer.from([0x00, 0x00, 0x00, 0x14]), Buffer.from('ftypqt  ', 'ascii'), Buffer.alloc(8)]);
+const MKV = Buffer.from([0x1a, 0x45, 0xdf, 0xa3, 0x9f, 0x42, 0x86, 0x81, 0x01]);
 
 describe('magic-byte allowlist table', () => {
   // [context, filename, head, expected mime or null when rejected]
@@ -22,9 +25,16 @@ describe('magic-byte allowlist table', () => {
     ['lesson pdf', 'lesson', 'notes.pdf', PDF, 'application/pdf'],
     ['lesson docx', 'lesson', 'notes.docx', ZIP, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
     ['lesson pptx', 'lesson', 'slides.pptx', ZIP, 'application/vnd.openxmlformats-officedocument.presentationml.presentation'],
+    ['lesson mp4', 'lesson', 'lecture.mp4', MP4, 'video/mp4'],
+    ['lesson mov', 'lesson', 'lecture.mov', MOV, 'video/quicktime'],
+    ['lesson mkv', 'lesson', 'lecture.mkv', MKV, 'video/x-matroska'],
     ['lesson rejects png', 'lesson', 'image.png', PNG, null],
     ['lesson rejects fake pdf', 'lesson', 'notes.pdf', ZIP, null],
     ['lesson rejects text pdf', 'lesson', 'notes.pdf', TEXT, null],
+    ['lesson rejects fake mp4', 'lesson', 'lecture.mp4', TEXT, null],
+    ['lesson rejects pdf bytes named mp4', 'lesson', 'lecture.mp4', PDF, null],
+    ['lesson rejects avi bytes named mkv', 'lesson', 'lecture.mkv', Buffer.from('RIFFxxxxAVI ', 'ascii'), null],
+    ['submission rejects mp4', 'submission', 'answer.mp4', MP4, null],
     ['submission pdf', 'submission', 'answer.pdf', PDF, 'application/pdf'],
     ['submission docx', 'submission', 'answer.docx', ZIP, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
     ['submission png', 'submission', 'answer.png', PNG, 'image/png'],

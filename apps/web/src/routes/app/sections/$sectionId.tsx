@@ -25,7 +25,16 @@ import type {
   SectionEnrollment,
   SectionStaffMember,
   StorageQuota,
+  VideoLesson,
+  VideoLessonProgress,
 } from '../../../lib/types'
+import {
+  formatDuration,
+  isVideoUploadCancelled,
+  lessonStatusTone,
+  uploadVideoLesson,
+  type VideoUploadProgress,
+} from '../../../lib/video'
 
 export const Route = createFileRoute('/app/sections/$sectionId')({ component: SectionPage })
 
@@ -47,6 +56,8 @@ function SectionWorkspace() {
 
   const [section, setSection] = useState<SectionDetail | null>(null)
   const [materials, setMaterials] = useState<Material[]>([])
+  const [videos, setVideos] = useState<VideoLesson[]>([])
+  const [videoProgress, setVideoProgress] = useState<Record<string, VideoLessonProgress>>({})
   const [quota, setQuota] = useState<StorageQuota | null>(null)
   const [staff, setStaff] = useState<SectionStaffMember[]>([])
   const [enrollments, setEnrollments] = useState<SectionEnrollment[]>([])
@@ -64,6 +75,15 @@ function SectionWorkspace() {
   const abortRef = useRef<AbortController | null>(null)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
 
+  const [videoFile, setVideoFile] = useState<File | null>(null)
+  const [videoTitle, setVideoTitle] = useState('')
+  const [videoDescription, setVideoDescription] = useState('')
+  const [videoUploading, setVideoUploading] = useState(false)
+  const [videoUploadProgress, setVideoUploadProgress] = useState<VideoUploadProgress | null>(null)
+  const [videoError, setVideoError] = useState<string | null>(null)
+  const videoAbortRef = useRef<AbortController | null>(null)
+  const videoInputRef = useRef<HTMLInputElement | null>(null)
+
   const [downloadingId, setDownloadingId] = useState<string | null>(null)
   const [deletingId, setDeletingId] = useState<string | null>(null)
 
@@ -78,12 +98,16 @@ function SectionWorkspace() {
     setLoading(true)
     setError(null)
     try {
-      const [sectionData, materialData] = await Promise.all([
+      const [sectionData, materialData, videoData] = await Promise.all([
         api<{ section: SectionDetail }>(`/sections/${sectionId}`),
         api<{ materials: Material[] }>(`/materials?sectionId=${sectionId}`),
+        api<{ lessons: VideoLesson[] }>(`/lessons?sectionId=${sectionId}`).catch(() => ({
+          lessons: [] as VideoLesson[],
+        })),
       ])
       setSection(sectionData.section)
       setMaterials(materialData.materials ?? [])
+      setVideos(videoData.lessons ?? [])
       try {
         setQuota(await api<StorageQuota>('/storage/quota'))
       } catch {
@@ -130,8 +154,41 @@ function SectionWorkspace() {
   useEffect(() => {
     return () => {
       abortRef.current?.abort()
+      videoAbortRef.current?.abort()
     }
   }, [])
+
+  const activeVideoIds = videos
+    .filter((lesson) => ['uploading', 'quarantined', 'processing', 'playable'].includes(lesson.status))
+    .map((lesson) => lesson.id)
+  const activeVideoKey = activeVideoIds.join(',')
+
+  useEffect(() => {
+    if (!activeVideoKey) return
+    const ids = activeVideoKey.split(',')
+    let cancelled = false
+    const tick = async () => {
+      const results = await Promise.allSettled(
+        ids.map((id) => api<VideoLessonProgress>(`/lessons/${id}/progress`)),
+      )
+      if (cancelled) return
+      const patch: Record<string, VideoLessonProgress> = {}
+      results.forEach((result, index) => {
+        if (result.status === 'fulfilled') patch[ids[index]] = result.value
+      })
+      if (Object.keys(patch).length > 0) {
+        setVideoProgress((previous) => ({ ...previous, ...patch }))
+        const changed = Object.values(patch).some((entry) => entry.status === 'ready')
+        if (changed) void load()
+      }
+    }
+    void tick()
+    const timer = setInterval(() => void tick(), 1500)
+    return () => {
+      cancelled = true
+      clearInterval(timer)
+    }
+  }, [activeVideoKey, api, load])
 
   function handleFileChange(nextFile: File | null): void {
     setFile(nextFile)
@@ -210,6 +267,88 @@ function SectionWorkspace() {
 
   function cancelUpload(): void {
     abortRef.current?.abort()
+  }
+
+  function handleVideoFileChange(nextFile: File | null): void {
+    setVideoFile(nextFile)
+    setVideoError(null)
+    setVideoUploadProgress(null)
+    if (nextFile) {
+      const withoutExtension = nextFile.name.replace(/\.[^.]+$/, '')
+      setVideoTitle(withoutExtension || nextFile.name)
+    }
+  }
+
+  async function handleVideoUpload(event: FormEvent<HTMLFormElement>): Promise<void> {
+    event.preventDefault()
+    if (!videoFile) {
+      setVideoError('Choose an MP4, MOV or MKV video to upload.')
+      return
+    }
+    if (!token) {
+      setVideoError('Your session is not ready yet. Reload and try again.')
+      return
+    }
+    setVideoUploading(true)
+    setVideoError(null)
+    setNotice(null)
+    const controller = new AbortController()
+    videoAbortRef.current = controller
+    try {
+      const outcome = await uploadVideoLesson({
+        token,
+        sectionId,
+        file: videoFile,
+        title: videoTitle,
+        description: videoDescription,
+        signal: controller.signal,
+        onProgress: setVideoUploadProgress,
+      })
+      if (outcome.upload.status === 'clean') {
+        setNotice(
+          `"${outcome.lesson.title}" uploaded and queued for processing. Live progress appears below; it becomes playable once the 360p rendition is ready.`,
+        )
+        setVideoFile(null)
+        setVideoTitle('')
+        setVideoDescription('')
+        setVideoUploadProgress(null)
+        if (videoInputRef.current) videoInputRef.current.value = ''
+        await load()
+      } else if (outcome.upload.status === 'infected') {
+        setVideoError(
+          `Virus scan rejected "${outcome.upload.originalFilename}"${
+            outcome.upload.scanNote ? `: ${outcome.upload.scanNote}` : '.'
+          }`,
+        )
+        setVideoUploadProgress(null)
+        await load()
+      } else if (outcome.upload.status === 'rejected') {
+        setVideoError(
+          `Upload "${outcome.upload.originalFilename}" was rejected${
+            outcome.upload.scanNote ? `: ${outcome.upload.scanNote}` : '.'
+          }`,
+        )
+        setVideoUploadProgress(null)
+      } else {
+        setVideoError(
+          `The scan is still ${outcome.upload.status}. Refresh in a moment to check whether the upload became clean.`,
+        )
+      }
+    } catch (err) {
+      setVideoUploadProgress(null)
+      if (isVideoUploadCancelled(err)) {
+        setVideoError('Video upload cancelled. The quota reservation was released and the lesson was removed.')
+      } else {
+        setVideoError(errorMessage(err))
+      }
+    } finally {
+      setVideoUploading(false)
+      videoAbortRef.current = null
+    }
+  }
+
+  function cancelVideoUpload(): void {
+    videoAbortRef.current?.abort()
   }
 
   async function handleDownload(material: Material): Promise<void> {
@@ -570,6 +709,191 @@ function SectionWorkspace() {
                 </span>
               </div>
             ) : null}
+          </section>
+
+          <section className="panel" aria-labelledby="video-lessons-heading">
+            <div className="panel__heading">
+              <h2 id="video-lessons-heading">Video lessons</h2>
+              <span className="muted">{videos.length} total</span>
+            </div>
+
+            {videos.length === 0 ? (
+              <p className="muted">
+                No video lessons have been uploaded to this section yet.
+              </p>
+            ) : (
+              <ul className="stack-list">
+                {videos.map((lesson) => {
+                  const live = videoProgress[lesson.id]
+                  const status = live?.status ?? lesson.status
+                  const stage = live?.stage ?? lesson.processingStage
+                  const percent = live?.percent ?? lesson.processingPercent
+                  const duration = live?.durationSeconds ?? lesson.durationSeconds
+                  const lessonError = live?.errorMessage ?? lesson.errorMessage
+                  const lessonErrorCode = live?.errorCode ?? lesson.errorCode
+                  const playable = status === 'playable' || status === 'ready'
+                  const openable = playable || canUpload
+                  const inFlight =
+                    status === 'uploading' ||
+                    status === 'quarantined' ||
+                    status === 'processing' ||
+                    status === 'playable'
+                  return (
+                    <li key={lesson.id} className="stack-list__item material-item">
+                      <div className="lesson-status-cell">
+                        <div className="material-title-row">
+                          {openable ? (
+                            <Link
+                              className="item-link"
+                              to="/app/lessons/$lessonId"
+                              params={{ lessonId: lesson.id }}
+                            >
+                              {lesson.title}
+                            </Link>
+                          ) : (
+                            <strong>{lesson.title}</strong>
+                          )}
+                          <Pill tone={lessonStatusTone(status)}>{status}</Pill>
+                        </div>
+                        <div className="muted small">
+                          {formatDuration(duration)} - {stage} - {percent}%
+                          {lesson.description ? ` - ${lesson.description}` : ''}
+                        </div>
+                        {inFlight ? (
+                          <div
+                            className="progress"
+                            role="progressbar"
+                            aria-label={`Processing progress for ${lesson.title}`}
+                            aria-valuemin={0}
+                            aria-valuemax={100}
+                            aria-valuenow={percent}
+                          >
+                            <div className="progress__bar" style={{ width: `${percent}%` }} />
+                          </div>
+                        ) : null}
+                        {status === 'failed' || status === 'infected' ? (
+                          <div className="muted small">
+                            {lessonErrorCode ?? 'error'}
+                            {lessonError ? `: ${lessonError}` : ''}
+                          </div>
+                        ) : null}
+                      </div>
+                      <div className="button-row">
+                        {openable ? (
+                          <Link
+                            className="button button--secondary button--small"
+                            to="/app/lessons/$lessonId"
+                            params={{ lessonId: lesson.id }}
+                          >
+                            {playable ? 'Watch' : 'Details'}
+                          </Link>
+                        ) : null}
+                      </div>
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+
+            {canUpload ? (
+              <form
+                className="form form--spaced upload-form"
+                onSubmit={(event) => void handleVideoUpload(event)}
+              >
+                <h3 className="form-subheading">Upload video lesson</h3>
+                <p className="form-hint">
+                  MP4, MOV or MKV up to 4 GB. Files upload in resumable 8 MB chunks, are scanned
+                  in quarantine, then transcoded to 240p/360p/720p/1080p HLS with a poster,
+                  seek-preview sprite sheet and Whisper captions. The lesson becomes playable as
+                  soon as the 360p rendition is ready.
+                </p>
+                <div className="form-grid">
+                  <label className="field">
+                    <span>Video file</span>
+                    <input
+                      ref={videoInputRef}
+                      type="file"
+                      accept=".mp4,.mov,.mkv,video/mp4,video/quicktime,video/x-matroska"
+                      disabled={videoUploading}
+                      onChange={(event) => handleVideoFileChange(event.target.files?.[0] ?? null)}
+                    />
+                  </label>
+                  <label className="field">
+                    <span>Title</span>
+                    <input
+                      required
+                      maxLength={200}
+                      disabled={videoUploading}
+                      value={videoTitle}
+                      onChange={(event) => setVideoTitle(event.target.value)}
+                      placeholder="Lecture 1 - Kinematics"
+                    />
+                  </label>
+                </div>
+                <label className="field">
+                  <span>Description (optional)</span>
+                  <textarea
+                    rows={2}
+                    maxLength={2000}
+                    disabled={videoUploading}
+                    value={videoDescription}
+                    onChange={(event) => setVideoDescription(event.target.value)}
+                    placeholder="Short summary shown with the video lesson"
+                  />
+                </label>
+                {videoUploadProgress ? (
+                  <div className="upload-progress" aria-live="polite">
+                    <div className="upload-progress__meta">
+                      <span>{videoUploadProgress.message}</span>
+                      <strong>{videoUploadProgress.percent}%</strong>
+                    </div>
+                    <div
+                      className="progress"
+                      role="progressbar"
+                      aria-label="Video upload progress"
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      aria-valuenow={videoUploadProgress.percent}
+                    >
+                      <div
+                        className="progress__bar"
+                        style={{ width: `${videoUploadProgress.percent}%` }}
+                      />
+                    </div>
+                    <div className="upload-progress__detail">
+                      <span>
+                        {formatBytes(videoUploadProgress.loadedBytes)} of{' '}
+                        {formatBytes(videoUploadProgress.totalBytes)}
+                      </span>
+                      <Pill tone="accent">{videoUploadProgress.phase}</Pill>
+                    </div>
+                  </div>
+                ) : null}
+                <ErrorBanner message={videoError} />
+                <div className="form-actions">
+                  <button
+                    className="button button--primary"
+                    type="submit"
+                    disabled={videoUploading || !videoFile}
+                  >
+                    {videoUploading ? 'Uploading video...' : 'Upload video lesson'}
+                  </button>
+                  {videoUploading ? (
+                    <button
+                      className="button button--danger"
+                      type="button"
+                      onClick={cancelVideoUpload}
+                    >
+                      Cancel upload
+                    </button>
+                  ) : null}
+                </div>
+              </form>
+            ) : (
+              <p className="form-hint">
+                Uploading video lessons requires the <code>content:upload</code> permission.
+              </p>
+            )}
           </section>
 
           {hasManageScope && canManage ? (

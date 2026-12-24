@@ -9,6 +9,7 @@ export const DEV_SECRETS = {
   OTP_HASH_SECRET: 'change-me-otp-hash-secret-min-32-chars-long',
   ENCRYPTION_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
   PII_PSEUDONYM_SECRET: 'change-me-pseudonym-secret-min-32-chars-long',
+  HLS_SIGNING_SECRET: 'change-me-hls-signing-secret-min-32-chars',
 } as const;
 
 export const DEV_DATABASE_URL =
@@ -66,6 +67,37 @@ const baseEnvSchema = z.object({
   /** Zero-reference blobs are garbage-collected after this grace period. */
   BLOB_ORPHAN_GRACE_HOURS: z.coerce.number().int().min(0).max(720).default(24),
   UPLOAD_CHUNK_SIZE_BYTES: z.coerce.number().int().min(1024).max(64 * 1024 * 1024).default(8 * 1024 * 1024),
+
+  // --- Video pipeline and background jobs (Phase 3, Modules 2 & 3) -----------
+  FFMPEG_PATH: z.string().min(1).default('ffmpeg'),
+  FFPROBE_PATH: z.string().min(1).default('ffprobe'),
+  HLS_CHUNK_SECONDS: z.coerce.number().int().min(1).max(900).default(120),
+  HLS_SEGMENT_SECONDS: z.coerce.number().int().min(2).max(30).default(4),
+  HLS_RENDITIONS: z.string().default('240p,360p,720p,1080p'),
+  HLS_ENCRYPTION: z.enum(['none', 'aes128']).default('none'),
+  /** HMAC key for playback tokens and short-lived segment/key URLs. */
+  HLS_SIGNING_SECRET: z.string().min(32).default(DEV_SECRETS.HLS_SIGNING_SECRET),
+  HLS_PLAYBACK_TOKEN_TTL_SECONDS: z.coerce.number().int().min(30).max(3600).default(300),
+  HLS_PLAYLIST_URL_TTL_SECONDS: z.coerce.number().int().min(15).max(900).default(120),
+  HLS_SEGMENT_URL_TTL_SECONDS: z.coerce.number().int().min(10).max(600).default(60),
+  HLS_SPRITE_MAX_FRAMES: z.coerce.number().int().min(4).max(400).default(100),
+  FFMPEG_PROBE_TIMEOUT_MS: z.coerce.number().int().min(100).max(600_000).default(60_000),
+  FFMPEG_TRANSCODE_TIMEOUT_MS: z.coerce.number().int().min(100).max(4 * 3_600_000).default(600_000),
+  FFMPEG_IO_TIMEOUT_MS: z.coerce.number().int().min(100).max(1_800_000).default(120_000),
+  WHISPER_URL: z.string().default('http://localhost:9010'),
+  WHISPER_MODEL: z.string().default('base'),
+  WHISPER_LANGUAGE: z.string().default('en'),
+  WHISPER_TIMEOUT_MS: z.coerce.number().int().min(100).max(1_800_000).default(120_000),
+  /** Media queue worker concurrency (1-2 CPU-bound transcode jobs per worker). */
+  MEDIA_WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(2).default(2),
+  IO_WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(16).default(4),
+  /** Per-tenant transitive concurrency cap (Redis leases); plan sets job priority. */
+  TENANT_TRANSCODE_CONCURRENCY: z.coerce.number().int().min(1).max(32).default(2),
+  VIDEO_PIPELINE_ATTEMPTS: z.coerce.number().int().min(1).max(10).default(3),
+  VIDEO_JOB_BACKOFF_MS: z.coerce.number().int().min(10).max(600_000).default(5_000),
+  VIDEO_JOB_BACKOFF_JITTER: z.coerce.number().min(0).max(1).default(0.5),
+  MEDIA_JOB_LOCK_MS: z.coerce.number().int().min(2_000).max(3_600_000).default(60_000),
+  MEDIA_STALLED_INTERVAL_MS: z.coerce.number().int().min(500).max(600_000).default(30_000),
 });
 
 /** Cross-field security checks (shape checks first, then policy checks). */

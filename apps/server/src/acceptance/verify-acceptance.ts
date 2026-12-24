@@ -1119,6 +1119,11 @@ async function main(): Promise<void> {
       'upload_sessions',
       'uploads',
       'lesson_materials',
+      'media_assets',
+      'lessons',
+      'media_renditions',
+      'transcode_chunks',
+      'transcripts',
       'impersonation_sessions',
       'audit_logs',
     ];

@@ -224,28 +224,48 @@ permission + ABAC checks backed by Postgres RLS.
 
 ---
 
-## Phase 3 — Video Pipeline & Background Jobs (Weeks 6–8)
+## Phase 3 — Video Pipeline & Background Jobs (Weeks 6–8) — DONE 2026-12-24
 
-**Modules 2 (playback) + 3**
+**Modules 2 (playback) + 3** — see `docs/adr/0011-video-pipeline-background-jobs.md`
 
-1. BullMQ queues: `media` (1–2/worker), `transcribe`, `grading`, `ai`, `pdf`, `notify`, `io`;
-   pipelines modeled as BullMQ Flows (parent/child jobs).
-2. Lesson state machine: `uploading → quarantined → processing → playable → ready | failed | infected`.
-3. Probe (ffprobe) → GOP-aligned split into ~2-minute chunks → parallel transcode per rendition
-   (240p/360p/720p/1080p) → progressive HLS assembly + master playlist.
-4. Idempotent jobs (`transcode:{assetId}:{chunk}:{rendition}`), temp prefix then commit; retryable
-   vs permanent error classification; exponential backoff with jitter; admin "Processing issues"
-   page with retry/discard.
-5. Child-process discipline: timeouts, stderr capture, `-progress pipe:1` parsing, clean kill on SIGTERM.
-6. Thumbnails + seek-preview sprite sheet; extract audio → Whisper → VTT captions → `transcripts`.
-7. Protected HLS playback: playlist served after enrollment check, segment URIs rewritten to
-   short-lived signed URLs; level-2 AES-128 option.
-8. Progress events `{stage, percent}` over sockets, throttled to 4/sec; tenant fairness via
-   per-tenant Redis concurrency caps + plan priority.
-9. Web: teacher upload UI with resumable chunks + live progress; student HLS player (hls.js) with
-   captions; ONE lesson flowing end-to-end (the vertical slice).
-10. Chaos/targets: worker `kill -9` at 70% of a 2-hour lecture redoes only unfinished chunks;
-    1-hour lecture playable at 360p within 10 minutes on a 4-core worker.
+- [x] 1. BullMQ queues `media`, `transcribe`, `grading`, `ai`, `pdf`, `notify`, `io`; unified
+  `VideoWorker` on `media` (concurrency 1–2) + `transcribe`; probe/finalize pipelines modeled as
+  BullMQ Flows (parent/child jobs) with deterministic dash-separated job ids derived from logical
+  idempotency keys (`transcode:{assetId}:{chunk}:{rendition}`).
+- [x] 2. Lesson state machine `uploading → quarantined → processing → playable → ready | failed |
+  infected` driven by the upload lifecycle registry (`MediaLifecycleRegistry`) and video jobs;
+  students only see `playable`/`ready`.
+- [x] 3. `ffprobe` (duration, codecs, dimensions, keyframes) → GOP-aligned chunks (~2 min) →
+  parallel per-rendition HLS transcode (240p/360p/720p/1080p, never upscaling) → progressive
+  rendition playlist publication (360p → `playable`) + master playlist → `ready`.
+- [x] 4. Idempotent chunk jobs (committed chunks skip on re-run), temp prefix → commit, retryable
+  vs permanent error classification, exponential backoff + jitter, `GET /admin/video/issues` and
+  `POST .../retry` / `.../discard` (owner/admin all sections, teacher own sections, TA assigned);
+  web `/app/video-issues` page.
+- [x] 5. Child-process discipline in `FfmpegRunner`: configured binaries, timeouts, bounded
+  stderr capture, `-progress pipe:1` parsing, SIGTERM→SIGKILL clean kill on timeout/abort/shutdown,
+  logging-based failure detection for exit-0 FFmpeg errors.
+- [x] 6. Thumbnails + seek-preview sprite sheet (`sprite_meta`); audio extraction → Whisper
+  webservice → WebVTT captions → `transcripts`; deterministic dev fallback when ASR is unreachable
+  (production fails/retries).
+- [x] 7. Protected HLS playback: enrolment/ABAC check issues short-lived signPlaybackToken;
+  master/rendition/chunk playlists served by API with segment/key URIs rewritten to short-lived
+  signed URLs; AES-128 option with keys encrypted at rest; tampered/unsigned/token-missing requests
+  rejected (403/401).
+- [x] 8. Progress events `{stage, percent}` published to Redis throttled to 4/sec (250 ms per
+  lesson) and exposed via `GET /lessons/:id/progress` (Socket.IO delivery lands in Phase 6);
+  per-tenant Redis concurrency limits + plan/progressive priority.
+- [x] 9. Web: `/app/sections/$sectionId` video lesson list + resumable chunk upload with live
+  progress/cancel; `/app/lessons/$lessonId` HLS player (`hls.js`, native fallback, captions);
+  vertical slice teacher upload → scan → probe → transcode → playable → ready → student playback
+  verified end-to-end.
+- [x] 10. Chaos/targets: simulated worker failure at 8/9 chunks → retry redoes only the failed
+  chunk, all committed chunks untouched (verifier); 1-hour/4-core 10-minute target is architectural
+  (GOP-aligned parallel chunks, progressive publication) and not wall-clock benchmarked in CI.
+- [x] 11. Verification: `pnpm build`, `pnpm typecheck`, `pnpm test` (192 server tests in 20 files,
+  9 db tests); `pnpm db:verify-rls` → 50 checks (5 Phase 3 tables added); `pnpm phase3:verify` →
+  **73 checks, 0 skipped** (real FFmpeg fixture, RLS app role, Redis/BullMQ worker in-process);
+  existing Phase 1/2 verifiers updated for Phase 3 tenant tables and green.
 
 ---
 

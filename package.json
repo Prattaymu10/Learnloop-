@@ -27,6 +27,7 @@
     "permissions:verify": "pnpm --filter @learnloop/server verify:permissions",
     "privacy:verify": "pnpm --filter @learnloop/server verify:privacy",
     "phase2:verify": "pnpm --filter @learnloop/server verify:phase2",
+    "phase3:verify": "pnpm --filter @learnloop/server verify:phase3",
     "acceptance:verify": "pnpm --filter @learnloop/server verify:acceptance",
     "storage:bench": "pnpm --filter @learnloop/server bench:streaming",
     "infra:up": "docker compose -f infra/docker-compose.yml up -d",

@@ -84,6 +84,10 @@ async function main(): Promise<void> {
   const uploadB = randomUUID();
   const materialA = randomUUID();
   const materialB = randomUUID();
+  const mediaAssetA = randomUUID();
+  const mediaAssetB = randomUUID();
+  const lessonA = randomUUID();
+  const lessonB = randomUUID();
 
   try {
     // --- Arrange (admin/owner bypasses RLS) ---------------------------------
@@ -196,6 +200,66 @@ async function main(): Promise<void> {
         userB,
       ],
     );
+    await admin.query(
+      `insert into media_assets
+         (id, institution_id, upload_id, blob_id, sha256, size_bytes, original_filename, status)
+       values ($1, $2, $3, $4, $5, 10, 'a.mp4', 'ready'),
+              ($6, $7, $8, $9, $10, 20, 'b.mp4', 'ready')`,
+      [
+        mediaAssetA,
+        instA,
+        uploadA,
+        blobA,
+        `a-${suffix}`.padEnd(64, '0'),
+        mediaAssetB,
+        instB,
+        uploadB,
+        blobB,
+        `b-${suffix}`.padEnd(64, '0'),
+      ],
+    );
+    await admin.query(
+      `insert into lessons
+         (id, institution_id, section_id, asset_id, upload_session_id, upload_id, blob_id,
+          created_by_user_id, title)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, 'Lesson A'),
+              ($9, $10, $11, $12, $13, $14, $15, $16, 'Lesson B')`,
+      [
+        lessonA,
+        instA,
+        sectionA,
+        mediaAssetA,
+        uploadSessionA,
+        uploadA,
+        blobA,
+        userA,
+        lessonB,
+        instB,
+        sectionB,
+        mediaAssetB,
+        uploadSessionB,
+        uploadB,
+        blobB,
+        userB,
+      ],
+    );
+    await admin.query(
+      `insert into media_renditions
+         (institution_id, lesson_id, name, width, height, bandwidth)
+       values ($1, $2, '360p', 640, 360, 800000), ($3, $4, '360p', 640, 360, 800000)`,
+      [instA, lessonA, instB, lessonB],
+    );
+    await admin.query(
+      `insert into transcode_chunks
+         (institution_id, lesson_id, rendition, chunk_index, start_ms, end_ms)
+       values ($1, $2, '360p', 0, 0, 120000), ($3, $4, '360p', 0, 0, 120000)`,
+      [instA, lessonA, instB, lessonB],
+    );
+    await admin.query(
+      `insert into transcripts (institution_id, lesson_id, language, status)
+       values ($1, $2, 'en', 'pending'), ($3, $4, 'en', 'pending')`,
+      [instA, lessonA, instB, lessonB],
+    );
 
     console.log('\nRLS verification as learnloop_app:');
 
@@ -208,7 +272,17 @@ async function main(): Promise<void> {
     check('no context: users returns 0 rows', noneUsers.rowCount === 0, noneUsers.rows);
     const noneLinkCodes = await asApp({}, (c) => c.query('select id from student_link_codes'));
     check('no context: student_link_codes returns 0 rows', noneLinkCodes.rowCount === 0, noneLinkCodes.rows);
-    for (const table of ['storage_blobs', 'upload_sessions', 'uploads', 'lesson_materials']) {
+    for (const table of [
+      'storage_blobs',
+      'upload_sessions',
+      'uploads',
+      'lesson_materials',
+      'media_assets',
+      'lessons',
+      'media_renditions',
+      'transcode_chunks',
+      'transcripts',
+    ]) {
       const nonePhase2 = await asApp({}, (c) => c.query(`select id from ${table}`));
       check(`no context: ${table} returns 0 rows`, nonePhase2.rowCount === 0, nonePhase2.rows);
     }
@@ -229,7 +303,17 @@ async function main(): Promise<void> {
       check('context A: users sees only A member', users.rows.length === 1 && users.rows[0].id === userA, users.rows);
       const linkCodes = await c.query('select institution_id, code_hash from student_link_codes');
       check('context A: student_link_codes sees only A', linkCodes.rows.length === 1 && linkCodes.rows[0].institution_id === instA, linkCodes.rows);
-      for (const table of ['storage_blobs', 'upload_sessions', 'uploads', 'lesson_materials']) {
+      for (const table of [
+        'storage_blobs',
+        'upload_sessions',
+        'uploads',
+        'lesson_materials',
+        'media_assets',
+        'lessons',
+        'media_renditions',
+        'transcode_chunks',
+        'transcripts',
+      ]) {
         const rows = await c.query(`select institution_id from ${table}`);
         check(
           `context A: ${table} sees only A`,
@@ -249,7 +333,17 @@ async function main(): Promise<void> {
       check('context B: users sees only B member', users.rows.length === 1 && users.rows[0].id === userB, users.rows);
       const linkCodes = await c.query('select institution_id from student_link_codes');
       check('context B: student_link_codes sees only B', linkCodes.rows.length === 1 && linkCodes.rows[0].institution_id === instB, linkCodes.rows);
-      for (const table of ['storage_blobs', 'upload_sessions', 'uploads', 'lesson_materials']) {
+      for (const table of [
+        'storage_blobs',
+        'upload_sessions',
+        'uploads',
+        'lesson_materials',
+        'media_assets',
+        'lessons',
+        'media_renditions',
+        'transcode_chunks',
+        'transcripts',
+      ]) {
         const rows = await c.query(`select institution_id from ${table}`);
         check(
           `context B: ${table} sees only B`,

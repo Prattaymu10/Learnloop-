@@ -43,7 +43,7 @@ function cancelledError(): ApiError {
 }
 
 /** PUTs one chunk with byte-level progress using XHR (fetch has no upload progress). */
-function putChunk(
+export function putChunk(
   token: string,
   sessionId: string,
   chunkIndex: number,
@@ -109,7 +109,7 @@ function putChunk(
   })
 }
 
-function sleep(ms: number): Promise<void> {
+export function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms))
 }
 

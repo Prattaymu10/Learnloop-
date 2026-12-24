@@ -17,6 +17,7 @@
     "verify:permissions": "node dist/permissions/verify-permissions.js",
     "verify:privacy": "node dist/privacy/verify-privacy.js",
     "verify:phase2": "node dist/media/verify-phase2.js",
+    "verify:phase3": "node dist/media/verify-phase3.js",
     "verify:acceptance": "node dist/acceptance/verify-acceptance.js",
     "bench:streaming": "node dist/storage/benchmark-streaming.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",

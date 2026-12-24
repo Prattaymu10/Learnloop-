@@ -78,6 +78,13 @@
       "when": 1798110000000,
       "tag": "0010_courses_storage_materials",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798118493739,
+      "tag": "0011_video_pipeline",
+      "breakpoints": true
     }
   ]
 }
